@@ -1,0 +1,224 @@
+package ai.nexora.backend.service;
+
+import ai.nexora.backend.config.NexoraProperties;
+import ai.nexora.backend.domain.AuditLogEntity;
+import ai.nexora.backend.domain.AuthSessionEntity;
+import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.repository.AuditLogRepository;
+import ai.nexora.backend.repository.AuthSessionRepository;
+import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.OffsetDateTime;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AuthSessionService {
+    private final AuthCryptoService crypto;
+    private final UserRepository userRepo;
+    private final AuthSessionRepository sessionRepo;
+    private final AuditLogRepository auditRepo;
+    private final NexoraProperties properties;
+
+    public record ActiveSession(
+            UUID userId,
+            String email,
+            String name,
+            String role,
+            boolean mfaEnabled,
+            boolean mfaVerified,
+            String provider,
+            String tokenId
+    ) {}
+
+    public AuthSessionService(
+            AuthCryptoService crypto,
+            UserRepository userRepo,
+            AuthSessionRepository sessionRepo,
+            AuditLogRepository auditRepo,
+            NexoraProperties properties) {
+        this.crypto = crypto;
+        this.userRepo = userRepo;
+        this.sessionRepo = sessionRepo;
+        this.auditRepo = auditRepo;
+        this.properties = properties;
+    }
+
+    public String getCookieValue(HttpServletRequest request, String name) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        return Arrays.stream(cookies)
+                .filter(c -> name.equals(c.getName()))
+                .map(Cookie::getValue)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public ActiveSession getServerSession(HttpServletRequest request) {
+        String raw = getCookieValue(request, AuthCryptoService.SESSION_COOKIE);
+        if (raw == null || raw.isBlank()) return null;
+
+        AuthCryptoService.SessionPayload payload = crypto.verifySessionJwt(raw);
+        if (payload == null) return null;
+
+        if (!payload.tid().isBlank()) {
+            Optional<AuthSessionEntity> stored = sessionRepo.findByTokenId(payload.tid());
+            if (stored.isPresent() && stored.get().getRevokedAt() != null) {
+                return null;
+            }
+        }
+
+        UUID uid;
+        try {
+            uid = UUID.fromString(payload.sub());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+
+        Optional<UserEntity> userOpt = userRepo.findById(uid);
+        if (userOpt.isEmpty() || "pending".equals(userOpt.get().getStatus())) {
+            return null;
+        }
+        UserEntity u = userOpt.get();
+        return new ActiveSession(
+                u.getId(), u.getEmail(), u.getName(), u.getRole(),
+                u.isMfaEnabled(), payload.mfaVerified(), payload.provider(), payload.tid()
+        );
+    }
+
+    public AuthCryptoService.MfaPendingPayload getPendingMfaSession(HttpServletRequest request) {
+        String raw = getCookieValue(request, AuthCryptoService.MFA_PENDING_COOKIE);
+        if (raw == null || raw.isBlank()) return null;
+        return crypto.verifyMfaPendingJwt(raw);
+    }
+
+    public ActiveSession requireSession(HttpServletRequest request, String... allowedRoles) {
+        ActiveSession session = getServerSession(request);
+        if (session == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED,
+                    "Authentication required. Sign in to access this workspace endpoint.");
+        }
+        if (allowedRoles != null && allowedRoles.length > 0) {
+            boolean ok = Arrays.asList(allowedRoles).contains(session.role());
+            if (!ok) {
+                throw new ApiException(HttpStatus.FORBIDDEN,
+                        "Permission denied. Role \"" + session.role()
+                                + "\" cannot perform this action (requires "
+                                + String.join(" or ", allowedRoles) + ").");
+            }
+        }
+        return session;
+    }
+
+    public Map<String, Object> issueFullSession(
+            UserEntity user,
+            String provider,
+            boolean mfaVerified,
+            HttpServletResponse response,
+            Map<String, Object> extras) {
+        String tid = UUID.randomUUID().toString();
+        String jwt = crypto.signSessionJwt(new AuthCryptoService.SessionPayload(
+                user.getId().toString(),
+                user.getEmail(),
+                user.getName(),
+                user.getRole(),
+                provider,
+                mfaVerified,
+                tid
+        ));
+
+        AuthSessionEntity sessionRow = new AuthSessionEntity();
+        sessionRow.setUserId(user.getId());
+        sessionRow.setTokenId(tid);
+        sessionRow.setProvider(provider);
+        sessionRow.setExpiresAt(OffsetDateTime.now().plusDays(7));
+        sessionRepo.save(sessionRow);
+
+        user.setLastLoginAt(OffsetDateTime.now());
+        userRepo.save(user);
+
+        setCookie(response, AuthCryptoService.SESSION_COOKIE, jwt, 7L * 24 * 60 * 60);
+        deleteCookie(response, AuthCryptoService.MFA_PENDING_COOKIE);
+
+        Map<String, Object> userDto = new LinkedHashMap<>();
+        userDto.put("id", user.getId().toString());
+        userDto.put("email", user.getEmail());
+        userDto.put("name", user.getName());
+        userDto.put("role", user.getRole());
+        userDto.put("mfaEnabled", user.isMfaEnabled());
+        userDto.put("provider", provider);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ok", true);
+        body.put("user", userDto);
+        if (extras != null) body.putAll(extras);
+        return body;
+    }
+
+    public Map<String, Object> issueMfaChallenge(
+            UserEntity user,
+            String provider,
+            HttpServletResponse response) {
+        String pendingJwt = crypto.signMfaPendingJwt(new AuthCryptoService.MfaPendingPayload(
+                user.getId().toString(),
+                user.getEmail(),
+                provider
+        ));
+        setCookie(response, AuthCryptoService.MFA_PENDING_COOKIE, pendingJwt, 600);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ok", true);
+        body.put("requiresMfa", true);
+        body.put("email", user.getEmail());
+        return body;
+    }
+
+    public void setCookie(HttpServletResponse response, String name, String value, long maxAgeSeconds) {
+        boolean secure = properties.getAppUrl().startsWith("https://");
+        ResponseCookie cookie = ResponseCookie.from(name, value)
+                .httpOnly(true)
+                .sameSite("Lax")
+                .path("/")
+                .secure(secure)
+                .maxAge(maxAgeSeconds)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    public void deleteCookie(HttpServletResponse response, String name) {
+        boolean secure = properties.getAppUrl().startsWith("https://");
+        ResponseCookie cookie = ResponseCookie.from(name, "")
+                .httpOnly(true)
+                .sameSite("Lax")
+                .path("/")
+                .secure(secure)
+                .maxAge(0)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+
+    public void recordAuthAudit(String division, String action, String actor, Map<String, Object> metadata) {
+        AuditLogEntity log = new AuditLogEntity();
+        log.setDivision(division == null || division.isBlank() ? "Auth & Security" : division);
+        log.setAction(action);
+        log.setActor(actor);
+        log.setMetadata(metadata != null ? metadata : Map.of());
+        auditRepo.save(log);
+    }
+
+    public String normalizeRole(String role) {
+        if ("admin".equals(role) || "developer".equals(role) || "viewer".equals(role)) {
+            return role;
+        }
+        return "developer";
+    }
+}

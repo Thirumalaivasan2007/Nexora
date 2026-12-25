@@ -1,0 +1,797 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle,
+  MagnifyingGlass,
+  Play,
+  SlidersHorizontal,
+  Warning,
+} from "@phosphor-icons/react";
+import { DIVISIONS } from "@/lib/divisions";
+import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import {
+  Button,
+  buttonClassName,
+  Panel,
+  PanelHeader,
+  StatusBadge,
+} from "@/components/ui/Primitives";
+import { useWorkspace } from "./WorkspaceProvider";
+
+interface LiveTraceStep {
+  id: string;
+  divisionId: string;
+  divisionLabel: string;
+  href: string;
+  status: "verified" | "warning" | "info";
+  durationMs: number;
+  summary: string;
+  artifactTitle: string;
+  artifactDetail: string;
+  citations: string[];
+}
+
+interface SignalRow {
+  id: string;
+  item: string;
+  division: string;
+  divisionHref: string;
+  type: string;
+  status: "Verified" | "Attention" | "Saved" | "Blocked";
+  confidence: string;
+  updated: string;
+}
+
+export function AskNexoraHub() {
+  const { config, askPrompt, setAskPrompt } = useWorkspace();
+  const [traceSteps, setTraceSteps] = useState<LiveTraceStep[]>([]);
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [traceNotice, setTraceNotice] = useState<string | null>(null);
+
+  const [signals, setSignals] = useState<SignalRow[]>([]);
+  const [counts, setCounts] = useState({
+    docs: 0,
+    claims: 0,
+    workflows: 0,
+    datasets: 0,
+    dbConnected: false,
+    dbProvider: "checking",
+  });
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetch("/api/workspace", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/context", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/verify", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/workflows", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/data/csv", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([wsData, ctxData, verData, wfData, csvData]) => {
+        if (!active) return;
+
+        const docs = Array.isArray(ctxData?.documents) ? ctxData.documents : [];
+        const claims = Array.isArray(verData?.claims) ? verData.claims : [];
+        const wfs = Array.isArray(wfData?.workflows) ? wfData.workflows : [];
+        const datasets = Array.isArray(csvData?.datasets) ? csvData.datasets : [];
+        const audits = Array.isArray(wsData?.auditLogs) ? wsData.auditLogs : [];
+
+        setCounts({
+          docs: docs.length,
+          claims: claims.length,
+          workflows: wfs.length,
+          datasets: datasets.length,
+          dbConnected: Boolean(wsData?.health?.connected),
+          dbProvider: String(wsData?.health?.provider ?? "unconfigured"),
+        });
+
+        const liveRows: SignalRow[] = [];
+
+        for (const d of docs.slice(0, 5)) {
+          liveRows.push({
+            id: `doc-${d.id}`,
+            item: String(d.title),
+            division: "ContextOS",
+            divisionHref: "/workspace/context",
+            type: String(d.kind ?? "Artifact"),
+            status: d.status === "Indexed" ? "Verified" : "Attention",
+            confidence: `${Number(d.tokenEstimate ?? 0)} tok`,
+            updated: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : "Saved",
+          });
+        }
+
+        for (const c of claims.slice(0, 5)) {
+          liveRows.push({
+            id: `claim-${c.id}`,
+            item: String(c.claim).slice(0, 90),
+            division: "VeriFlow",
+            divisionHref: "/workspace/verify",
+            type: "Claim Audit",
+            status:
+              c.status === "Verified"
+                ? "Verified"
+                : c.status === "Missing Req"
+                ? "Attention"
+                : "Blocked",
+            confidence: `${Number(c.confidence ?? 0)}%`,
+            updated: c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "Audited",
+          });
+        }
+
+        for (const wf of wfs.slice(0, 4)) {
+          liveRows.push({
+            id: `wf-${wf.id}`,
+            item: String(wf.name),
+            division: "FlowPilot",
+            divisionHref: "/workspace/workflows",
+            type: "Workflow",
+            status: wf.active ? "Saved" : "Attention",
+            confidence: `${Array.isArray(wf.nodes) ? wf.nodes.length : 0} steps`,
+            updated: String(wf.schedule ?? "Saved"),
+          });
+        }
+
+        for (const ds of datasets.slice(0, 4)) {
+          const driftCount = Array.isArray(ds.driftAlerts) ? ds.driftAlerts.length : 0;
+          liveRows.push({
+            id: `ds-${ds.id}`,
+            item: `${String(ds.name)} (${Number(ds.rowCount ?? 0)} rows)`,
+            division: "Data Intelligence",
+            divisionHref: "/workspace/data",
+            type: "CSV Report",
+            status: driftCount > 0 ? "Attention" : "Verified",
+            confidence: `${Number(ds.columnCount ?? 0)} cols`,
+            updated: ds.createdAt ? new Date(ds.createdAt).toLocaleDateString() : "Analyzed",
+          });
+        }
+
+        for (const log of audits.slice(0, 4)) {
+          liveRows.push({
+            id: `audit-${log.id}`,
+            item: String(log.action),
+            division: String(log.division),
+            divisionHref: "/workspace/platform",
+            type: "Audit Log",
+            status: "Saved",
+            confidence: String(log.actor ?? "User"),
+            updated: log.createdAt ? new Date(log.createdAt).toLocaleDateString() : "Recorded",
+          });
+        }
+
+        setSignals(liveRows);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const coreDivisions = DIVISIONS.filter((d) => d.tier === "core");
+  const otherDivisions = DIVISIONS.filter((d) => d.tier !== "core");
+  const activeStep = traceSteps[activeStepIdx] ?? traceSteps[0];
+
+  const handleRunAsk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = askPrompt.trim();
+    if (!query) return;
+
+    setRunning(true);
+    setTraceNotice(null);
+    const steps: LiveTraceStep[] = [];
+
+    try {
+      // Step 1: Query real ContextOS documents
+      const tCtx = performance.now();
+      const ctxRes = await fetch(`/api/context?q=${encodeURIComponent(query)}`, {
+        cache: "no-store",
+      });
+      const ctxJson = ctxRes.ok ? await ctxRes.json() : null;
+      const matchedDocs = Array.isArray(ctxJson?.documents) ? ctxJson.documents : [];
+      steps.push({
+        id: "live-context",
+        divisionId: "context",
+        divisionLabel: "ContextOS",
+        href: "/workspace/context",
+        status: matchedDocs.length > 0 ? "verified" : "info",
+        durationMs: Math.max(1, Math.round(performance.now() - tCtx)),
+        summary:
+          matchedDocs.length > 0
+            ? `Found ${matchedDocs.length} matching workspace documents for "${query}".`
+            : `Searched Cloud Context documents (0 stored matches; ingest files in ContextOS to expand search).`,
+        artifactTitle: "Live Corpus Query Result",
+        artifactDetail:
+          matchedDocs.length > 0
+            ? matchedDocs
+                .slice(0, 3)
+                .map((d: { title: string; summary: string }) => `${d.title}: ${d.summary}`)
+                .join("\n")
+            : `Query: "${query}" executed cleanly against /api/context.`,
+        citations:
+          matchedDocs.length > 0
+            ? matchedDocs.slice(0, 3).map((d: { title: string }) => d.title)
+            : ["/api/context"],
+      });
+
+      // Step 2: Live Repository & Security Scan (POST /api/scan)
+      const tScan = performance.now();
+      const scanRes = await fetch("/api/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ directory: "src", persistToContext: false }),
+      });
+      const scanJson = await scanRes.json();
+      if (scanRes.ok && scanJson?.scan) {
+        const s = scanJson.scan as {
+          fileCount: number;
+          totalLines: number;
+          routeHandlers: string[];
+          secretFindings: Array<{ title: string; location: string }>;
+        };
+        steps.push({
+          id: "live-dev",
+          divisionId: "developer",
+          divisionLabel: "Developer & Security",
+          href: "/workspace/developer",
+          status: s.secretFindings.length > 0 ? "warning" : "verified",
+          durationMs: Math.max(1, Math.round(performance.now() - tScan)),
+          summary: `Scanned ${s.fileCount} files (${s.totalLines.toLocaleString()} lines) in src/ and inspected ${s.routeHandlers.length} API handlers.`,
+          artifactTitle: "Real Workspace File Scan",
+          artifactDetail:
+            s.secretFindings.length > 0
+              ? s.secretFindings
+                  .slice(0, 4)
+                  .map((f) => `${f.title} (${f.location})`)
+                  .join("\n")
+              : `No hardcoded secrets detected across ${s.fileCount} files in src/.`,
+          citations: s.routeHandlers.slice(0, 4),
+        });
+      } else {
+        steps.push({
+          id: "live-dev-blocked",
+          divisionId: "developer",
+          divisionLabel: "Developer & Security",
+          href: "/workspace/developer",
+          status: "warning",
+          durationMs: Math.max(1, Math.round(performance.now() - tScan)),
+          summary: scanJson?.error || `Scan skipped (HTTP ${scanRes.status}).`,
+          artifactTitle: "Role / Scan Check",
+          artifactDetail:
+            scanJson?.error || "Admin or Developer role is required to run write/scan operations.",
+          citations: ["/api/scan"],
+        });
+      }
+
+      // Step 3: VeriFlow Real Verification Check (POST /api/verify)
+      const tVer = performance.now();
+      const verRes = await fetch("/api/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          claim: query,
+          sourceDoc: "Ask NEXORA Live Run",
+        }),
+      });
+      const verJson = await verRes.json();
+      if (verRes.ok && verJson?.result) {
+        const r = verJson.result as {
+          status: string;
+          confidence: number;
+          citation: string;
+          rationale: string;
+        };
+        steps.push({
+          id: "live-verify",
+          divisionId: "verify",
+          divisionLabel: "VeriFlow",
+          href: "/workspace/verify",
+          status: r.status === "Verified" ? "verified" : "warning",
+          durationMs: Math.max(1, Math.round(performance.now() - tVer)),
+          summary: `Verdict: ${r.status} (${r.confidence}% match confidence against real files on disk).`,
+          artifactTitle: "Live Claim Verification",
+          artifactDetail: r.rationale,
+          citations: [r.citation],
+        });
+      } else {
+        steps.push({
+          id: "live-verify-blocked",
+          divisionId: "verify",
+          divisionLabel: "VeriFlow",
+          href: "/workspace/verify",
+          status: "warning",
+          durationMs: Math.max(1, Math.round(performance.now() - tVer)),
+          summary: verJson?.error || `Verification skipped (HTTP ${verRes.status}).`,
+          artifactTitle: "VeriFlow Role Guard",
+          artifactDetail:
+            verJson?.error || "Admin or Developer role required to verify claims.",
+          citations: ["/api/verify"],
+        });
+      }
+
+      // Step 4: Platform & Database Readiness
+      const tPlat = performance.now();
+      const healthRes = await fetch("/api/health", { cache: "no-store" });
+      const healthJson = await healthRes.json();
+      steps.push({
+        id: "live-platform",
+        divisionId: "platform",
+        divisionLabel: "Platform & DB",
+        href: "/workspace/platform",
+        status: healthJson?.connected ? "verified" : "info",
+        durationMs: Math.max(1, Math.round(performance.now() - tPlat)),
+        summary: String(
+          healthJson?.message ?? "Platform telemetry inspected cleanly."
+        ),
+        artifactTitle: "Runtime Infrastructure State",
+        artifactDetail: `Database Provider: ${String(
+          healthJson?.provider ?? "unconfigured"
+        )} | Connected: ${String(Boolean(healthJson?.connected))}`,
+        citations: ["/api/health"],
+      });
+
+      setTraceSteps(steps);
+      setActiveStepIdx(0);
+      setTraceNotice(
+        `Executed ${steps.length} live backend checks for "${query}".`
+      );
+    } catch {
+      setTraceNotice("Unable to complete live workspace execution.");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const filteredActivity = useMemo(() => {
+    return signals.filter((row) => {
+      const matchesStatus =
+        statusFilter === "All" || row.status === statusFilter;
+      const q = searchTerm.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        row.item.toLowerCase().includes(q) ||
+        row.division.toLowerCase().includes(q) ||
+        row.type.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [searchTerm, signals, statusFilter]);
+
+  const badgeForStatus = (status: SignalRow["status"]) => {
+    switch (status) {
+      case "Verified":
+        return <StatusBadge tone="verified" label="Verified" />;
+      case "Attention":
+        return <StatusBadge tone="warning" label="Attention" />;
+      case "Blocked":
+        return <StatusBadge tone="danger" label="Blocked" />;
+      case "Saved":
+        return <StatusBadge tone="info" label="Saved" />;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+            {config.workspaceName}
+          </h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {config.organization} · {config.connectedSources.length} connected
+            sources · {config.activeDivisions.length} active divisions
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/onboarding"
+            className={buttonClassName("secondary", "sm")}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span>Configure Sources</span>
+          </Link>
+          <Link
+            href="/workspace/workflows"
+            className={buttonClassName("primary", "sm")}
+          >
+            <Play size={14} weight="fill" aria-hidden="true" />
+            <span>New Workflow</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Live Workspace Telemetry Counters */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
+        <div className="rounded-md border border-line bg-surface p-3.5">
+          <div className="text-ink-muted">Indexed Docs (DB)</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
+            {counts.docs}
+          </div>
+        </div>
+        <div className="rounded-md border border-line bg-surface p-3.5">
+          <div className="text-ink-muted">Verified Claims (DB)</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
+            {counts.claims}
+          </div>
+        </div>
+        <div className="rounded-md border border-line bg-surface p-3.5">
+          <div className="text-ink-muted">Saved Workflows &amp; CSVs</div>
+          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
+            {counts.workflows + counts.datasets}
+          </div>
+        </div>
+        <div className="rounded-md border border-line bg-surface p-3.5">
+          <div className="text-ink-muted">PostgreSQL Storage</div>
+          <div className="mt-1 font-mono text-sm font-semibold text-ink">
+            {counts.dbConnected
+              ? `Connected (${counts.dbProvider.toUpperCase()})`
+              : "Local Session Mode"}
+          </div>
+        </div>
+      </div>
+
+      {/* Real Ask NEXORA Cross-Division Orchestration */}
+      <Panel>
+        <PanelHeader
+          title="Ask NEXORA — Live Cross-Division Runner"
+          description="Runs real backend checks across ContextOS, Repo Scanner, VeriFlow Evidence Check, and Platform Health."
+          actions={
+            <StatusBadge
+              tone={traceSteps.length > 0 ? "verified" : "neutral"}
+              label={
+                traceSteps.length > 0
+                  ? `${traceSteps.length} real steps executed`
+                  : "Ready for input"
+              }
+            />
+          }
+        />
+
+        <div className="p-5 space-y-5">
+          <form onSubmit={handleRunAsk} className="flex flex-col sm:flex-row gap-2.5">
+            <label htmlFor="ask-nexora-input" className="sr-only">
+              Ask NEXORA across divisions
+            </label>
+            <input
+              id="ask-nexora-input"
+              type="text"
+              value={askPrompt}
+              onChange={(e) => setAskPrompt(e.target.value)}
+              placeholder="Enter a technical claim, module name, or audit prompt to run live checks..."
+              className="h-10 flex-1 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
+            />
+            <Button type="submit" variant="primary" size="md" loading={running}>
+              <Play size={14} weight="fill" aria-hidden="true" />
+              <span>Run Live Trace</span>
+            </Button>
+          </form>
+
+          {traceNotice && (
+            <div className="rounded-md border border-line bg-subtle px-3.5 py-2 text-xs text-ink-secondary">
+              {traceNotice}
+            </div>
+          )}
+
+          {traceSteps.length === 0 ? (
+            <div className="rounded-md border border-dashed border-line bg-canvas p-6 text-center text-xs text-ink-muted">
+              No trace run yet in this session. Enter a query or claim above and click{" "}
+              <strong className="text-ink">Run Live Trace</strong> to inspect real files, context docs, and database status.
+            </div>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-12 pt-1">
+              <div className="lg:col-span-5 min-w-0 space-y-1.5">
+                {traceSteps.map((step, idx) => {
+                  const selected = idx === activeStepIdx;
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => setActiveStepIdx(idx)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                        selected
+                          ? "border-[var(--accent-primary)] bg-brand-soft"
+                          : "border-line-subtle bg-canvas hover:bg-hover"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-mono text-[11px] text-ink-muted tabular-nums w-4">
+                          {idx + 1}.
+                        </span>
+                        <DivisionIcon
+                          id={step.divisionId}
+                          size={17}
+                          className={
+                            selected
+                              ? "text-[var(--accent-text)] shrink-0"
+                              : "text-ink-secondary shrink-0"
+                          }
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-ink">
+                            {step.divisionLabel}
+                          </div>
+                          <div className="truncate text-[11px] text-ink-muted">
+                            {step.artifactTitle}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                          {step.durationMs}ms
+                        </span>
+                        {step.status === "verified" ? (
+                          <CheckCircle
+                            size={15}
+                            weight="fill"
+                            className="text-[var(--status-verified)]"
+                            aria-label="Verified"
+                          />
+                        ) : (
+                          <Warning
+                            size={15}
+                            weight="fill"
+                            className="text-[var(--status-warning)]"
+                            aria-label="Needs review"
+                          />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeStep && (
+                <div className="lg:col-span-7 min-w-0 rounded-md border border-line bg-canvas p-4 flex flex-col justify-between gap-4">
+                  <div className="space-y-3 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <DivisionIcon
+                          id={activeStep.divisionId}
+                          size={18}
+                          className="text-[var(--accent-text)] shrink-0"
+                        />
+                        <span className="text-sm font-semibold text-ink break-words">
+                          {activeStep.divisionLabel} — {activeStep.artifactTitle}
+                        </span>
+                      </div>
+                      <StatusBadge
+                        tone={activeStep.status}
+                        label={
+                          activeStep.status === "verified"
+                            ? "Verified"
+                            : activeStep.status === "warning"
+                            ? "Attention"
+                            : "Executed"
+                        }
+                      />
+                    </div>
+
+                    <p className="text-sm text-ink-secondary leading-relaxed">
+                      {activeStep.summary}
+                    </p>
+
+                    <pre className="rounded border border-line bg-surface p-3 font-mono text-xs text-ink leading-relaxed whitespace-pre-wrap break-words">
+                      {activeStep.artifactDetail}
+                    </pre>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeStep.citations.map((c) => (
+                        <span
+                          key={c}
+                          className="max-w-full break-all rounded border border-line bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+                        >
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-line-subtle pt-3">
+                    <span className="text-xs text-ink-muted">
+                      Step {activeStepIdx + 1} of {traceSteps.length}
+                    </span>
+                    <Link
+                      href={activeStep.href}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:underline"
+                    >
+                      <span>Open {activeStep.divisionLabel}</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Panel>
+
+      {/* Core 5 Division Quick Launch Strip */}
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-ink">
+            Core Execution Divisions
+          </h2>
+          <span className="text-xs text-ink-muted">
+            Primary 5 modules prioritized for daily engineering &amp; operations
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {coreDivisions.map((div) => (
+            <Link
+              key={div.id}
+              href={div.href}
+              className="group rounded-lg border border-line bg-surface p-4 hover:border-line-strong hover:bg-subtle/60 transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <DivisionIcon
+                  id={div.id}
+                  size={20}
+                  className="text-[var(--accent-text)]"
+                />
+                <ArrowRight
+                  size={14}
+                  className="text-ink-muted group-hover:text-ink transition-colors"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="mt-3 text-sm font-semibold text-ink">
+                {div.shortName}
+              </div>
+              <p className="mt-1 text-xs text-ink-muted line-clamp-2">
+                {div.summary}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* Live Workspace Signals Ledger */}
+      <Panel>
+        <PanelHeader
+          title="Live Workspace Signals & Activity Ledger"
+          description="Populated exclusively from real stored documents, audited claims, saved workflows, CSV runs, and audit logs."
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <MagnifyingGlass
+                  size={14}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Filter real records..."
+                  aria-label="Filter workspace signals"
+                  className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-2.5 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-8 rounded-md border border-line bg-canvas px-2.5 py-1 text-xs leading-tight text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+              >
+                <option value="All">All statuses</option>
+                <option value="Verified">Verified</option>
+                <option value="Saved">Saved</option>
+                <option value="Attention">Attention</option>
+                <option value="Blocked">Blocked</option>
+              </select>
+            </div>
+          }
+        />
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line bg-subtle text-xs text-ink-muted">
+              <tr>
+                <th scope="col" className="px-5 py-2.5 font-medium">
+                  Record / Event
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Division
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Type
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Status
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Metric
+                </th>
+                <th scope="col" className="px-5 py-2.5 font-medium text-right">
+                  Recorded
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line-subtle">
+              {filteredActivity.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-8 text-center text-xs text-ink-muted"
+                  >
+                    {signals.length === 0
+                      ? "No persisted records yet. Scan files in ContextOS, verify a claim in VeriFlow, analyze a CSV in Data Intelligence, or connect Cloud PostgreSQL in Platform."
+                      : "No records match the current filter."}
+                  </td>
+                </tr>
+              ) : (
+                filteredActivity.map((row) => (
+                  <tr key={row.id} className="hover:bg-hover/60 transition-colors">
+                    <td className="px-5 py-3 font-medium text-ink">
+                      <Link href={row.divisionHref} className="hover:underline">
+                        {row.item}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-ink-secondary">
+                      {row.division}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-ink-muted">
+                      {row.type}
+                    </td>
+                    <td className="px-4 py-3">{badgeForStatus(row.status)}</td>
+                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-ink">
+                      {row.confidence}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono text-xs tabular-nums text-ink-muted">
+                      {row.updated}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      {/* Specialized Divisions Directory */}
+      <Panel>
+        <PanelHeader
+          title="Specialized Intelligence & Platform Divisions"
+          description="Direct navigation across divisions 5–13 sharing the same workspace context."
+        />
+        <div className="grid divide-y sm:divide-y-0 sm:grid-cols-2 lg:grid-cols-4 divide-line-subtle">
+          {otherDivisions.map((div) => {
+            const enabled = config.activeDivisions.includes(div.id);
+            return (
+              <Link
+                key={div.id}
+                href={div.href}
+                className="flex items-start justify-between gap-3 p-4 hover:bg-hover/70 border-b sm:border-r border-line-subtle transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <DivisionIcon
+                      id={div.id}
+                      size={16}
+                      className="text-ink-secondary shrink-0"
+                    />
+                    <span className="truncate text-sm font-medium text-ink">
+                      {div.shortName}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted line-clamp-2">
+                    {div.accentTag} · {div.capabilities.length} modules
+                  </p>
+                </div>
+                <span className="font-mono text-[10px] text-ink-muted shrink-0">
+                  {enabled ? "Active" : "Standby"}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </Panel>
+    </div>
+  );
+}
