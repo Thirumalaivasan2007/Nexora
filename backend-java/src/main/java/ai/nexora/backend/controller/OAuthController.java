@@ -20,6 +20,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -84,12 +85,13 @@ public class OAuthController {
                .append("&code_challenge_method=S256");
         }
 
-        String statePayload = objectMapper.writeValueAsString(Map.of(
+        byte[] stateJsonBytes = objectMapper.writeValueAsBytes(Map.of(
                 "state", state,
                 "codeVerifier", codeVerifier,
                 "provider", cfg.id()
         ));
-        sessionService.setCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE, statePayload, 600);
+        String encodedStateCookie = Base64.getUrlEncoder().withoutPadding().encodeToString(stateJsonBytes);
+        sessionService.setCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE, encodedStateCookie, 600);
         response.sendRedirect(url.toString());
     }
 
@@ -98,12 +100,19 @@ public class OAuthController {
             @PathVariable String provider,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String state,
+            @RequestParam(required = false) String error,
             HttpServletRequest request,
             HttpServletResponse response) throws Exception {
         String baseUrl = properties.getAppUrl();
         OAuthProviderService.OAuthConfig cfg = oauthService.getConfig(provider);
         if (cfg == null) {
             response.sendRedirect(baseUrl + "/login?error=provider_unconfigured");
+            return;
+        }
+
+        if (error != null && !error.isBlank()) {
+            sessionService.deleteCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE);
+            response.sendRedirect(baseUrl + "/login?error=oauth_state");
             return;
         }
 
@@ -115,7 +124,8 @@ public class OAuthController {
 
         Map<String, String> parsedState;
         try {
-            parsedState = objectMapper.readValue(stateCookie, new TypeReference<>() {});
+            byte[] decodedState = Base64.getUrlDecoder().decode(stateCookie);
+            parsedState = objectMapper.readValue(decodedState, new TypeReference<>() {});
         } catch (Exception e) {
             response.sendRedirect(baseUrl + "/login?error=oauth_state");
             return;
