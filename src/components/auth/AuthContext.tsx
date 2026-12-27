@@ -63,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshAuth = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as {
         authenticated?: boolean;
         user?: AuthUser | null;
@@ -84,36 +85,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/session", { cache: "no-store" })
-      .then((res) => res.json())
-      .then(
-        (data: {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const loadSessionWithWakeup = async (attempt: number) => {
+      if (attempt === 0) {
+        fetch("/api/health", { cache: "no-store" }).catch(() => {});
+      }
+      try {
+        const res = await fetch("/api/auth/session", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
           authenticated?: boolean;
           user?: AuthUser | null;
           workspaces?: WorkspaceMembership[];
           providers?: ProviderStatus | null;
-        }) => {
-          if (!active) return;
-          setUser(data.authenticated && data.user ? data.user : null);
-          setWorkspaces(
-            data.authenticated && Array.isArray(data.workspaces)
-              ? data.workspaces
-              : []
-          );
-          if (data.providers) setProviders(data.providers);
-        }
-      )
-      .catch(() => {
-        if (active) {
+        };
+        if (!active) return;
+        setUser(data.authenticated && data.user ? data.user : null);
+        setWorkspaces(
+          data.authenticated && Array.isArray(data.workspaces)
+            ? data.workspaces
+            : []
+        );
+        if (data.providers) setProviders(data.providers);
+        setLoading(false);
+      } catch {
+        if (!active) return;
+        if (attempt < 12) {
+          retryTimer = setTimeout(() => loadSessionWithWakeup(attempt + 1), 4000);
+        } else {
           setUser(null);
           setWorkspaces([]);
+          setLoading(false);
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      }
+    };
+
+    loadSessionWithWakeup(0);
+
+    const keepAlive = setInterval(() => {
+      fetch("/api/health", { cache: "no-store" }).catch(() => {});
+    }, 8 * 60 * 1000);
+
     return () => {
       active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      clearInterval(keepAlive);
     };
   }, []);
 

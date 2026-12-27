@@ -52,7 +52,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | "signup" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { providers, refreshAuth } = useAuth();
+  const { loading: authLoading, providers, refreshAuth } = useAuth();
 
   const rawNext = searchParams.get("next") || searchParams.get("redirect") || "/workspace";
   const nextUrl =
@@ -339,6 +339,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                 : "Sign in with your password + Email OTP, Email OTP, or Google."}
             </p>
           </div>
+
+          {authLoading && !providers && (
+            <div className="rounded-md border border-line bg-subtle px-3.5 py-2.5 text-xs text-ink-secondary">
+              Waking up backend API server... Please wait a few seconds for SSO &amp; OTP providers to load.
+            </div>
+          )}
 
           {errorMsg && (
             <div
