@@ -72,6 +72,8 @@ interface WorkspaceContextValue {
   updateConfig: (patch: Partial<WorkspaceConfig>) => void;
   commandOpen: boolean;
   setCommandOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  manualOpen: boolean;
+  setManualOpen: React.Dispatch<React.SetStateAction<boolean>>;
   askPrompt: string;
   setAskPrompt: (prompt: string) => void;
 }
@@ -132,6 +134,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [rawConfig, user]);
 
   const [commandOpen, setCommandOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [askPrompt, setAskPrompt] = useState("");
 
   useEffect(() => {
@@ -244,6 +247,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updateConfig,
         commandOpen,
         setCommandOpen,
+        manualOpen,
+        setManualOpen,
         askPrompt,
         setAskPrompt,
       }}

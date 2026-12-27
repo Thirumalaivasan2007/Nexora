@@ -9,6 +9,7 @@ import {
   StatusBadge,
   TabStrip,
 } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 type AgentTab = "orchestration" | "studio" | "multimodal";
 
@@ -201,6 +202,15 @@ export function AgentOSWorkspace() {
         </div>
         <StatusBadge tone="info" label={`${agents.length} workspace agents`} />
       </div>
+
+      <DivisionGuideBanner
+        divisionId="agents"
+        onSelectExample={(ex) => {
+          setTab("orchestration");
+          setMissionPrompt(ex.value);
+        }}
+        actionHint="Click Orchestrate Agents below"
+      />
 
       <TabStrip
         ariaLabel="AgentOS views"

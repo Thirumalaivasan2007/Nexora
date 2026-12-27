@@ -4,13 +4,19 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BookOpen,
+  CaretDown,
+  CaretUp,
   CheckCircle,
+  Lightning,
   MagnifyingGlass,
   Play,
   SlidersHorizontal,
   Warning,
 } from "@phosphor-icons/react";
+import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS } from "@/lib/divisions";
+import { DIVISION_GUIDES } from "@/lib/division-guides";
 import { DivisionIcon } from "@/components/ui/DivisionIcon";
 import {
   Button,
@@ -46,7 +52,9 @@ interface SignalRow {
 }
 
 export function AskNexoraHub() {
-  const { config, askPrompt, setAskPrompt } = useWorkspace();
+  const { user } = useAuth();
+  const { config, askPrompt, setAskPrompt, setManualOpen } = useWorkspace();
+  const [checklistOpen, setChecklistOpen] = useState(true);
   const [traceSteps, setTraceSteps] = useState<LiveTraceStep[]>([]);
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [running, setRunning] = useState(false);
@@ -436,13 +444,24 @@ export function AskNexoraHub() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/onboarding"
-            className={buttonClassName("secondary", "sm")}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setManualOpen(true)}
           >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>Configure Sources</span>
-          </Link>
+            <BookOpen size={14} className="text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Open Manual &amp; Role Guide</span>
+          </Button>
+          {user?.role === "admin" && (
+            <Link
+              href="/onboarding"
+              className={buttonClassName("secondary", "sm")}
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              <span>Configure Sources</span>
+            </Link>
+          )}
           <Link
             href="/workspace/workflows"
             className={buttonClassName("primary", "sm")}
@@ -452,6 +471,160 @@ export function AskNexoraHub() {
           </Link>
         </div>
       </div>
+
+      {/* Interactive Enterprise Quick Start & Activation Checklist */}
+      {(() => {
+        const milestones = [
+          {
+            id: "docs",
+            title: "1. Upload Knowledge Files (ContextOS)",
+            detail: "Upload a PDF, Word file, or paste rules so AI learns your workspace.",
+            done: counts.docs > 0,
+            href: "/workspace/context",
+            cta: counts.docs > 0 ? `${counts.docs} Saved` : "Upload File",
+          },
+          {
+            id: "verify",
+            title: "2. Fact-Check a Claim (VeriFlow)",
+            detail: "Test statements against your ContextOS files with confidence scores.",
+            done: counts.claims > 0,
+            href: "/workspace/verify",
+            cta: counts.claims > 0 ? `${counts.claims} Checked` : "Verify Claim",
+          },
+          {
+            id: "workflows",
+            title: "3. Build an AI Workflow (FlowPilot)",
+            detail: "Convert plain English steps into an executable, logged pipeline.",
+            done: counts.workflows > 0,
+            href: "/workspace/workflows",
+            cta: counts.workflows > 0 ? `${counts.workflows} Flows` : "Create Flow",
+          },
+          {
+            id: "security",
+            title: "4. Secure 2FA or Invite Team (Platform)",
+            detail: "Enable 30s TOTP 2FA, manage roles, or inspect Admin Audit Logs.",
+            done: Boolean(user?.mfaEnabled),
+            href: "/workspace/platform",
+            cta: user?.mfaEnabled ? "2FA Active" : "Setup Security",
+          },
+          {
+            id: "ask",
+            title: "5. Run Ask NEXORA Across Divisions",
+            detail: "Ask a cross-division question below combining Context + Verification.",
+            done: traceSteps.length > 0 || conversations.length > 0,
+            href: "#ask-nexora-input",
+            cta: conversations.length > 0 ? "Executed" : "Try Prompt Below",
+          },
+        ];
+        const doneCount = milestones.filter((m) => m.done).length;
+        const pct = Math.round((doneCount / milestones.length) * 100);
+
+        if (!checklistOpen) {
+          return (
+            <div className="flex items-center justify-between rounded-lg border border-line bg-subtle px-4 py-2 text-xs">
+              <div className="flex items-center gap-2 font-medium text-ink">
+                <CheckCircle size={15} className="text-[var(--status-verified)]" aria-hidden="true" />
+                <span>Getting Started Flow: {doneCount}/5 milestones completed ({pct}%)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChecklistOpen(true)}
+                className="inline-flex items-center gap-1 font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+              >
+                <span>Expand Flow Guide</span>
+                <CaretDown size={13} aria-hidden="true" />
+              </button>
+            </div>
+          );
+        }
+
+        return (
+          <Panel>
+            <PanelHeader
+              title={`Workspace Execution Checklist (${doneCount}/5 Complete)`}
+              description={
+                user?.role === "viewer"
+                  ? "Viewer Role: Inspect documents, verification history, security scores & cost reports (read-only)."
+                  : "Follow steps 1 -> 5 in order to experience the full connected NEXORA pipeline. Progress updates automatically."
+              }
+              actions={
+                <div className="flex items-center gap-3 text-xs">
+                  <StatusBadge
+                    tone={doneCount === 5 ? "verified" : "info"}
+                    label={`${pct}% Ready`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setChecklistOpen(false)}
+                    className="inline-flex items-center gap-1 text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <span>Minimize</span>
+                    <CaretUp size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              }
+            />
+            <div className="p-4 space-y-3 text-xs">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                <div
+                  className="h-full bg-[var(--status-verified)] transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                {milestones.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col justify-between rounded-md border p-3 space-y-2.5 ${
+                      m.done
+                        ? "border-[color-mix(in_srgb,var(--status-verified)_45%,transparent)] bg-[var(--status-verified-soft)]"
+                        : "border-line bg-canvas"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-1.5 font-semibold text-ink">
+                        <span>{m.title}</span>
+                        {m.done && (
+                          <CheckCircle
+                            size={15}
+                            weight="fill"
+                            className="text-[var(--status-verified)] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ink-secondary leading-relaxed">
+                        {m.detail}
+                      </p>
+                    </div>
+                    {m.href.startsWith("#") ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAskPrompt("What security rules, conflicts, or risks exist across my uploaded workspace documents?");
+                          document.getElementById("ask-nexora-input")?.focus();
+                        }}
+                        className="inline-flex items-center justify-between rounded border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-text)] hover:bg-hover cursor-pointer"
+                      >
+                        <span>{m.cta}</span>
+                        <ArrowRight size={12} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <Link
+                        href={m.href}
+                        className="inline-flex items-center justify-between rounded border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-text)] hover:bg-hover"
+                      >
+                        <span>{m.cta}</span>
+                        <ArrowRight size={12} aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Panel>
+        );
+      })()}
 
       {/* Live Workspace Telemetry Counters */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
@@ -526,6 +699,27 @@ export function AskNexoraHub() {
               <span>Run Live Trace</span>
             </Button>
           </form>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 font-medium text-ink-muted">
+              <Lightning size={13} className="text-[var(--accent-text)]" aria-hidden="true" />
+              <span>Try asking:</span>
+            </span>
+            {[
+              "What security rules and conflicts exist across our uploaded specs?",
+              "Summarize our workspace architecture, database tables, and API protections.",
+              "Verify if our files cover OTP, strict TOTP 2FA, and AES-256 secret encryption.",
+            ].map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => setAskPrompt(sample)}
+                className="rounded border border-line bg-subtle px-2.5 py-1 text-[11px] text-ink-secondary hover:border-[var(--accent-primary)] hover:text-ink transition-colors cursor-pointer"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
 
           {conversations.length > 0 && (
             <div className="rounded border border-line bg-subtle p-3 space-y-2 text-xs">
@@ -855,7 +1049,7 @@ export function AskNexoraHub() {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-ink-muted line-clamp-2">
-                    {div.accentTag} · {div.capabilities.length} modules
+                    {DIVISION_GUIDES[div.id]?.purpose ?? `${div.accentTag} · ${div.capabilities.length} modules`}
                   </p>
                 </div>
                 <span className="font-mono text-[10px] text-ink-muted shrink-0">

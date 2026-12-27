@@ -212,7 +212,7 @@ export function TabStrip<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="flex items-center gap-1 overflow-x-auto border-b border-line pb-px"
+      className="flex flex-wrap items-center gap-1 border-b border-line pb-px"
     >
       {items.map((item) => {
         const active = item.id === value;

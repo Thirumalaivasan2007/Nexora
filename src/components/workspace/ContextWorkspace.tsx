@@ -16,6 +16,7 @@ import {
   StatusBadge,
   TabStrip,
 } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 type ContextTab = "graph" | "corpus" | "ask" | "compare";
 
@@ -376,13 +377,24 @@ export function ContextWorkspace() {
         </div>
       </div>
 
+      <DivisionGuideBanner
+        divisionId="context"
+        onSelectExample={(ex) => {
+          setTab("corpus");
+          setNewTitle(ex.extra ?? ex.label);
+          setNewKind("Spec");
+          setNewContent(ex.value);
+        }}
+        actionHint="Click Save to Knowledge Base below"
+      />
+
       <TabStrip
         ariaLabel="ContextOS views"
         value={tab}
         onChange={setTab}
         items={[
-          { id: "corpus", label: "Indexed Corpus & Upload (PDF/DOCX/Code)", count: documents.length },
-          { id: "graph", label: "Live Document Graph", count: graphNodes.length },
+          { id: "corpus", label: "Saved Files & Upload (PDF/DOCX/Code)", count: documents.length },
+          { id: "graph", label: "Document Relationship Graph", count: graphNodes.length },
           { id: "ask", label: "Cross-Document Ask AI" },
           { id: "compare", label: "Compare Docs" },
         ]}
@@ -580,7 +592,7 @@ export function ContextWorkspace() {
                 </label>
                 <Button type="submit" variant="primary" size="md" loading={ingesting}>
                   <Plus size={14} aria-hidden="true" />
-                  <span>Ingest Artifact</span>
+                  <span>Save to Knowledge Base</span>
                 </Button>
               </div>
 
@@ -608,8 +620,8 @@ export function ContextWorkspace() {
 
           <Panel>
             <PanelHeader
-              title="Indexed Workspace Corpus"
-              description="Real uploaded artifacts and scanned workspace files."
+              title="Saved Knowledge &amp; Files"
+              description="Your uploaded PDFs, Word specs, and scanned workspace documents."
               actions={
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">

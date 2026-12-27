@@ -14,6 +14,7 @@ import {
   PanelHeader,
   StatusBadge,
 } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -299,6 +300,12 @@ export function FlowPilotWorkspace() {
           </div>
         )}
       </div>
+
+      <DivisionGuideBanner
+        divisionId="workflows"
+        onSelectExample={(ex) => setNlPrompt(ex.value)}
+        actionHint="Click Build Visual Flow below"
+      />
 
       <Panel padded>
         <form

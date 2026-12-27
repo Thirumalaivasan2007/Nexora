@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
+  BookOpen,
   Buildings,
   CaretDown,
   CaretRight,
@@ -23,6 +24,7 @@ import { DivisionIcon } from "@/components/ui/DivisionIcon";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { ThemeToggle } from "@/components/ui/Primitives";
 import { CommandPalette } from "./CommandPalette";
+import { PlatformManualDrawer } from "./PlatformManualDrawer";
 import { useWorkspace } from "./WorkspaceProvider";
 
 function NavLink({
@@ -75,11 +77,14 @@ function NavLink({
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const { config, setCommandOpen } = useWorkspace();
+  const { config, setCommandOpen, setManualOpen } = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const coreDivisions = DIVISIONS.filter((d) => d.tier === "core");
+  const flowOrder = ["context", "verify", "workflows", "agents", "developer"];
+  const coreDivisions = DIVISIONS.filter((d) => d.tier === "core").sort(
+    (a, b) => flowOrder.indexOf(a.id) - flowOrder.indexOf(b.id)
+  );
   const secondaryDivisions = DIVISIONS.filter((d) => d.tier !== "core");
 
   const activeDivision = DIVISIONS.find((d) => pathname === d.href);
@@ -132,16 +137,17 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         <div>
           {!collapsed && (
             <div className="px-2.5 pb-1.5 text-[11px] font-medium text-ink-muted">
-              Core Execution Engine
+              Recommended Flow (1 -&gt; 5)
             </div>
           )}
           <div className="space-y-0.5">
-            {coreDivisions.map((division) => (
+            {coreDivisions.map((division, idx) => (
               <NavLink
                 key={division.id}
                 href={division.href}
                 id={division.id}
                 label={division.shortName}
+                badge={String(idx + 1)}
                 active={pathname === division.href}
                 collapsed={collapsed}
                 onNavigate={closeMobile}
@@ -228,34 +234,45 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 sm:px-6 backdrop-blur-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-1 items-center gap-2.5 min-w-0 overflow-hidden">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open division menu"
-              className="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:bg-hover cursor-pointer"
+              className="inline-flex lg:hidden h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:bg-hover cursor-pointer"
             >
               <List size={18} aria-hidden="true" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0 overflow-hidden">
               <WorkspaceSwitcher fallbackName={config.workspaceName} />
               <CaretRight size={13} className="text-ink-muted shrink-0" aria-hidden="true" />
               <span className="truncate font-semibold text-ink">{currentTitle}</span>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setManualOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+              title="Open interactive NEXORA User Manual & Step-by-Step Flow"
+              aria-label="Open user manual and flow guide"
+            >
+              <BookOpen size={15} className="text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+              <span className="hidden lg:inline">Manual</span>
+            </button>
             <NotificationBell />
             <WorkspaceAuthControls />
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="inline-flex h-9 items-center gap-2.5 rounded-md border border-line bg-subtle px-3 text-xs text-ink-secondary hover:bg-hover hover:text-ink transition-colors cursor-pointer"
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-subtle px-2.5 text-xs text-ink-secondary hover:bg-hover hover:text-ink transition-colors cursor-pointer"
               aria-label="Open global search and command palette"
             >
-              <MagnifyingGlass size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Search 13 divisions, files...</span>
-              <kbd className="hidden md:inline rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+              <MagnifyingGlass size={15} className="shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">Search 13 divisions...</span>
+              <span className="hidden md:inline xl:hidden">Search</span>
+              <kbd className="hidden sm:inline rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
                 Ctrl K
               </kbd>
             </button>
@@ -269,6 +286,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <CommandPalette />
+      <PlatformManualDrawer />
     </div>
   );
 }
@@ -321,7 +339,7 @@ function WorkspaceSwitcher({ fallbackName }: { fallbackName: string }) {
     return (
       <Link
         href="/workspace"
-        className="text-ink-muted hover:text-ink transition-colors shrink-0 truncate max-w-[160px]"
+        className="text-ink-muted hover:text-ink transition-colors min-w-0 truncate max-w-[140px] sm:max-w-[190px]"
       >
         {label}
       </Link>
@@ -502,7 +520,7 @@ function WorkspaceAuthControls() {
           }
           aria-hidden="true"
         />
-        <span className="max-w-[110px] truncate">{user.name}</span>
+        <span className="hidden xl:inline max-w-[100px] truncate">{user.name}</span>
         <span className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-secondary">
           {user.role}
         </span>
@@ -515,7 +533,7 @@ function WorkspaceAuthControls() {
         className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary hover:bg-hover hover:text-ink transition-colors cursor-pointer"
       >
         <SignOut size={14} aria-hidden="true" />
-        <span className="hidden md:inline">Sign Out</span>
+        <span className="hidden xl:inline">Sign Out</span>
       </button>
     </div>
   );

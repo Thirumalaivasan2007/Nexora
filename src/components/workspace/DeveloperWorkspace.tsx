@@ -9,6 +9,7 @@ import {
   StatusBadge,
   TabStrip,
 } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 type DevTab = "ai" | "scanner" | "routes" | "api_sandbox" | "sql" | "tools";
 
@@ -259,6 +260,21 @@ export function DeveloperWorkspace() {
           }
         />
       </div>
+
+      <DivisionGuideBanner
+        divisionId="developer"
+        onSelectExample={(ex) => {
+          if (ex.label.toLowerCase().includes("sql")) {
+            setTab("sql");
+            setSqlInput(ex.value);
+          } else {
+            setTab("ai");
+            setDevAiTask("tests");
+            setDevAiInput(ex.value);
+          }
+        }}
+        actionHint="Click Run Developer AI or inspect linter output"
+      />
 
       <TabStrip
         ariaLabel="Developer Intelligence views"

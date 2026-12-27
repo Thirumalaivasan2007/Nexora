@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Sparkle, Trash } from "@phosphor-icons/react";
 import { Button, Panel, PanelHeader, StatusBadge, TabStrip } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 interface LearningItem {
   id: string;
@@ -147,6 +148,15 @@ export function LearningWorkspace() {
 
   return (
     <div className="space-y-5">
+      <DivisionGuideBanner
+        divisionId="learning"
+        onSelectExample={(ex) => {
+          setTab("ai");
+          setMode(ex.label.includes("Quiz") ? "quiz" : "plan");
+          setTopic(ex.value);
+        }}
+        actionHint="Click Generate below"
+      />
       <TabStrip
         ariaLabel="Learning tools"
         value={tab}

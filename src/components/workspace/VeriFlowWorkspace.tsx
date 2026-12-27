@@ -9,6 +9,7 @@ import {
   PanelHeader,
   StatusBadge,
 } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 export function VeriFlowWorkspace() {
   const [claims, setClaims] = useState<VerificationClaim[]>([]);
@@ -115,6 +116,12 @@ export function VeriFlowWorkspace() {
           <StatusBadge tone="danger" label={`${riskCount} Contradiction / Risk`} />
         </div>
       </div>
+
+      <DivisionGuideBanner
+        divisionId="verify"
+        onSelectExample={(ex) => setDraftText(ex.value)}
+        actionHint="Click Verify Claim below"
+      />
 
       <div className="flex items-start gap-3 rounded-lg border border-line bg-subtle px-4 py-3 text-xs text-ink-secondary">
         <ShieldCheck

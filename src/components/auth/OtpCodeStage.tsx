@@ -342,7 +342,7 @@ export function OtpCodeStage({
             return (
               <div
                 key={idx}
-                style={{ animationDelay: `${idx * 40}ms` }}
+                style={{ animationDelay: `${idx * 20}ms` }}
                 className={`otp-tile-enter relative h-12 sm:h-13 rounded-md border transition-all duration-150 ${
                   hasError
                     ? "border-[var(--status-danger)] bg-[var(--status-danger-soft)]"

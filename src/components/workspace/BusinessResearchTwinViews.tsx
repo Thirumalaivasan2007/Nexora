@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { DownloadSimple, FolderOpen, Image as ImageIcon, Plus, Sparkle, Trash } from "@phosphor-icons/react";
 import { Button, Panel, PanelHeader, StatusBadge, TabStrip } from "@/components/ui/Primitives";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 
 export function DigitalTwinWorkspace() {
   const [symbol, setSymbol] = useState("");
@@ -84,6 +85,11 @@ export function DigitalTwinWorkspace() {
 
   return (
     <div className="space-y-5">
+      <DivisionGuideBanner
+        divisionId="twin"
+        onSelectExample={(ex) => setScenario(ex.value)}
+        actionHint="Click Run Simulation below"
+      />
       <Panel>
         <PanelHeader
           title="What-If Architecture &amp; Process Simulator"
@@ -252,6 +258,11 @@ export function BusinessWorkspace() {
 
   return (
     <div className="space-y-5">
+      <DivisionGuideBanner
+        divisionId="business"
+        onSelectExample={(ex) => setBizPrompt(ex.value)}
+        actionHint="Click Analyze below"
+      />
       <Panel>
         <PanelHeader
           title="AI Business Decision &amp; Analytics Advisor"
@@ -447,6 +458,15 @@ export function ResearchCreationWorkspace() {
 
   return (
     <div className="space-y-5">
+      <DivisionGuideBanner
+        divisionId="research"
+        onSelectExample={(ex) => {
+          setTab("studio");
+          setMode(ex.label.includes("Mermaid") ? "diagram" : "slides");
+          setTopic(ex.value);
+        }}
+        actionHint="Click Create below"
+      />
       <TabStrip
         ariaLabel="Research and creation modes"
         value={tab}

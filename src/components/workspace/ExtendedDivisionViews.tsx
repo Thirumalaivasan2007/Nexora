@@ -15,6 +15,7 @@ import {
 import { SecurityAccessPanel } from "./SecurityAccessPanel";
 import { useWorkspace } from "./WorkspaceProvider";
 import { LearningWorkspace } from "./LearningWorkspace";
+import { DivisionGuideBanner } from "./DivisionGuideBanner";
 import { PlatformExtensions, SecurityVaultView } from "./SecurityVaultView";
 import { CostOpsWorkspace } from "./CostOpsWorkspace";
 import {
@@ -236,6 +237,23 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         </div>
         <StatusBadge tone="info" label={division.accentTag} />
       </div>
+
+      {divisionId === "data" && (
+        <DivisionGuideBanner
+          divisionId="data"
+          onSelectExample={(ex) => {
+            setCsvName(ex.extra ?? "sample-saas-orders.csv");
+            setCsvText(ex.value);
+            setCsvNotice("Sample CSV loaded. Click 'Clean & Deduplicate' or 'Analyze CSV' below.");
+          }}
+          actionHint="Click Clean & Deduplicate or Analyze CSV below"
+        />
+      )}
+      {(divisionId === "security" ||
+        divisionId === "operations" ||
+        divisionId === "platform") && (
+        <DivisionGuideBanner divisionId={divisionId} />
+      )}
 
       {divisionId === "twin" && <DigitalTwinWorkspace />}
       {divisionId === "security" && <SecurityVaultView />}
