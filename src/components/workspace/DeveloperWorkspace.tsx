@@ -10,7 +10,7 @@ import {
   TabStrip,
 } from "@/components/ui/Primitives";
 
-type DevTab = "scanner" | "routes" | "sql" | "tools";
+type DevTab = "ai" | "scanner" | "routes" | "api_sandbox" | "sql" | "tools";
 
 interface LiveRepoScan {
   scannedDir: string;
@@ -49,6 +49,30 @@ export function DeveloperWorkspace() {
   const [scanResult, setScanResult] = useState<LiveRepoScan | null>(null);
   const [scanAiSummary, setScanAiSummary] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+
+  // AI Dev Studio state
+  const [devAiTask, setDevAiTask] = useState("generate");
+  const [devLang, setDevLang] = useState("TypeScript");
+  const [devTargetLang, setDevTargetLang] = useState("Java 21");
+  const [devAiInput, setDevAiInput] = useState("");
+  const [devAiLoading, setDevAiLoading] = useState(false);
+  const [devAiOutput, setDevAiOutput] = useState<{
+    summary?: string;
+    code?: string;
+    notes?: string[];
+    diagram?: string;
+  } | null>(null);
+
+  // API Tester + Web Worker JS Sandbox state
+  const [apiMethod, setApiMethod] = useState("GET");
+  const [apiUrl, setApiUrl] = useState("https://httpbin.org/get");
+  const [apiBody, setApiBody] = useState("");
+  const [apiTesting, setApiTesting] = useState(false);
+  const [apiResult, setApiResult] = useState<{ status?: number; latencyMs?: number; body?: string; error?: string } | null>(null);
+
+  const [jsSandboxCode, setJsSandboxCode] = useState("const items = [10, 20, 30];\nconsole.log('Sum:', items.reduce((a, b) => a + b, 0));");
+  const [jsLogs, setJsLogs] = useState<string[]>([]);
+  const [jsRunning, setJsRunning] = useState(false);
 
   const runLiveScan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,18 +264,257 @@ export function DeveloperWorkspace() {
         value={tab}
         onChange={setTab}
         items={[
-          { id: "scanner", label: "Live Repo Scanner" },
+          { id: "ai", label: "AI Code Studio (Gen / Debug / PR / SQL / Tests)" },
+          { id: "scanner", label: "Artifact Scanner" },
           {
             id: "routes",
-            label: "API Routes & Findings",
+            label: "Routes & Findings",
             count: scanResult
               ? scanResult.routeHandlers.length + scanResult.secretFindings.length
               : undefined,
           },
-          { id: "sql", label: "SQL Lint Analyzer" },
+          { id: "api_sandbox", label: "API Tester & JS Sandbox" },
+          { id: "sql", label: "SQL Linter" },
           { id: "tools", label: "JWT / JSON / Regex / Base64" },
         ]}
       />
+
+      {tab === "ai" && (
+        <div className="space-y-5">
+          <Panel padded>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!devAiInput.trim()) return;
+                setDevAiLoading(true);
+                try {
+                  const res = await fetch("/api/dev/ai", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      task: devAiTask,
+                      language: devLang,
+                      targetLanguage: devTargetLang,
+                      input: devAiInput,
+                    }),
+                  });
+                  const d = (await res.json()) as { result?: typeof devAiOutput };
+                  if (res.ok && d.result) setDevAiOutput(d.result);
+                } finally {
+                  setDevAiLoading(false);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <div>
+                  <label className="block font-medium text-ink mb-1">Developer AI Tool</label>
+                  <select
+                    value={devAiTask}
+                    onChange={(e) => setDevAiTask(e.target.value)}
+                    className="h-9 w-full rounded border border-line bg-canvas px-2.5 text-ink"
+                  >
+                    <option value="generate">AI Code Generator</option>
+                    <option value="explain">Code Explainer</option>
+                    <option value="debug">Code Debugger</option>
+                    <option value="refactor">Code Refactoring</option>
+                    <option value="convert">Language Converter</option>
+                    <option value="pr_review">Pull Request Reviewer</option>
+                    <option value="tests">Unit Test Generator</option>
+                    <option value="sql">SQL Assistant & Optimizer</option>
+                    <option value="schema">Database Schema Designer</option>
+                    <option value="openapi">OpenAPI 3.1 Builder</option>
+                    <option value="docs">Documentation Generator</option>
+                    <option value="git">Git Command Assistant</option>
+                    <option value="architecture">Architecture & Mermaid Designer</option>
+                    <option value="deploy">Deployment Assistant</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-ink mb-1">Source Language</label>
+                  <input
+                    type="text"
+                    value={devLang}
+                    onChange={(e) => setDevLang(e.target.value)}
+                    className="h-9 w-full rounded border border-line bg-canvas px-3 text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-ink mb-1">Target Language (Convert)</label>
+                  <input
+                    type="text"
+                    value={devTargetLang}
+                    onChange={(e) => setDevTargetLang(e.target.value)}
+                    className="h-9 w-full rounded border border-line bg-canvas px-3 text-ink"
+                  />
+                </div>
+              </div>
+              <textarea
+                rows={5}
+                required
+                value={devAiInput}
+                onChange={(e) => setDevAiInput(e.target.value)}
+                placeholder="Describe what to generate, paste code to review/refactor/test/debug, or paste schema requirements..."
+                className="w-full rounded border border-line bg-canvas p-3 font-mono text-ink"
+              />
+              <Button type="submit" variant="primary" size="md" loading={devAiLoading}>
+                <span>Run Developer AI</span>
+              </Button>
+            </form>
+          </Panel>
+
+          {devAiOutput && (
+            <Panel>
+              <PanelHeader title="Developer AI Output" />
+              <div className="p-5 space-y-4 text-xs">
+                {devAiOutput.summary && <p className="text-sm text-ink">{devAiOutput.summary}</p>}
+                {devAiOutput.code && (
+                  <pre className="max-h-80 overflow-auto rounded border border-line bg-canvas p-3 font-mono text-ink">
+                    {devAiOutput.code}
+                  </pre>
+                )}
+                {devAiOutput.diagram && (
+                  <pre className="max-h-60 overflow-auto rounded border border-line bg-subtle p-3 font-mono text-ink">
+                    {devAiOutput.diagram}
+                  </pre>
+                )}
+                {Array.isArray(devAiOutput.notes) && devAiOutput.notes.length > 0 && (
+                  <ul className="list-disc pl-5 space-y-1 text-ink-secondary">
+                    {devAiOutput.notes.map((n, i) => <li key={i}>{n}</li>)}
+                  </ul>
+                )}
+              </div>
+            </Panel>
+          )}
+        </div>
+      )}
+
+      {tab === "api_sandbox" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Panel>
+            <PanelHeader title="API Request Tester" description="Send real public HTTPS requests cleanly." />
+            <div className="p-4 space-y-3 text-xs">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setApiTesting(true);
+                  try {
+                    const res = await fetch("/api/dev/api-test", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ method: apiMethod, url: apiUrl, body: apiBody }),
+                    });
+                    const d = (await res.json()) as typeof apiResult;
+                    setApiResult(d);
+                  } finally {
+                    setApiTesting(false);
+                  }
+                }}
+                className="space-y-2.5"
+              >
+                <div className="flex gap-2">
+                  <select
+                    value={apiMethod}
+                    onChange={(e) => setApiMethod(e.target.value)}
+                    className="h-9 rounded border border-line bg-canvas px-2 font-mono text-ink"
+                  >
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                    <option value="PUT">PUT</option>
+                    <option value="PATCH">PATCH</option>
+                    <option value="DELETE">DELETE</option>
+                  </select>
+                  <input
+                    type="url"
+                    required
+                    value={apiUrl}
+                    onChange={(e) => setApiUrl(e.target.value)}
+                    className="h-9 flex-1 rounded border border-line bg-canvas px-3 font-mono text-ink"
+                  />
+                </div>
+                {apiMethod !== "GET" && (
+                  <textarea
+                    rows={3}
+                    value={apiBody}
+                    onChange={(e) => setApiBody(e.target.value)}
+                    placeholder='{"key": "value"}'
+                    className="w-full rounded border border-line bg-canvas p-2.5 font-mono text-ink"
+                  />
+                )}
+                <Button type="submit" size="sm" variant="primary" loading={apiTesting}>Send Request</Button>
+              </form>
+              {apiResult && (
+                <div className="space-y-2">
+                  <StatusBadge
+                    tone={apiResult.status && apiResult.status < 400 ? "verified" : "danger"}
+                    label={apiResult.error ? "Blocked" : `HTTP ${apiResult.status} · ${apiResult.latencyMs}ms`}
+                  />
+                  <pre className="max-h-56 overflow-auto rounded border border-line bg-canvas p-3 font-mono text-[11px] text-ink">
+                    {apiResult.error ?? apiResult.body}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Isolated JavaScript Execution Sandbox" description="Runs inside a browser Web Worker (zero DOM/cookie access, 2s timeout)." />
+            <div className="p-4 space-y-3 text-xs">
+              <textarea
+                rows={6}
+                value={jsSandboxCode}
+                onChange={(e) => setJsSandboxCode(e.target.value)}
+                className="w-full rounded border border-line bg-canvas p-3 font-mono text-ink"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                loading={jsRunning}
+                onClick={() => {
+                  setJsRunning(true);
+                  setJsLogs([]);
+                  const workerSrc = `
+                    const out = [];
+                    const console = { log: (...a) => out.push(a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' ')) };
+                    try {
+                      const fn = new Function('console', ${JSON.stringify(jsSandboxCode)});
+                      const r = fn(console);
+                      if (r !== undefined) out.push('=> ' + String(r));
+                      postMessage({ ok: true, logs: out });
+                    } catch (err) {
+                      postMessage({ ok: false, logs: [...out, 'Error: ' + err.message] });
+                    }
+                  `;
+                  const blob = new Blob([workerSrc], { type: "application/javascript" });
+                  const url = URL.createObjectURL(blob);
+                  const worker = new Worker(url);
+                  const timer = window.setTimeout(() => {
+                    worker.terminate();
+                    URL.revokeObjectURL(url);
+                    setJsLogs(["Execution timed out after 2000ms."]);
+                    setJsRunning(false);
+                  }, 2000);
+                  worker.onmessage = (ev) => {
+                    window.clearTimeout(timer);
+                    worker.terminate();
+                    URL.revokeObjectURL(url);
+                    setJsLogs(Array.isArray(ev.data?.logs) ? ev.data.logs : []);
+                    setJsRunning(false);
+                  };
+                }}
+              >
+                Run in Sandbox
+              </Button>
+              {jsLogs.length > 0 && (
+                <pre className="rounded border border-line bg-canvas p-3 font-mono text-[11px] text-ink">
+                  {jsLogs.join("\n")}
+                </pre>
+              )}
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {tab === "scanner" && (
         <div className="space-y-5">

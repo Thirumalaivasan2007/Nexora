@@ -63,6 +63,10 @@ export function AskNexoraHub() {
   });
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [searchTerm, setSearchTerm] = useState("");
+  const [aiTier, setAiTier] = useState<"fast" | "balanced" | "pro">("fast");
+  const [conversations, setConversations] = useState<
+    Array<{ id: string; title: string; model: string; messages: Array<{ role: string; text: string }> }>
+  >([]);
 
   useEffect(() => {
     let active = true;
@@ -72,9 +76,13 @@ export function AskNexoraHub() {
       fetch("/api/verify", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/workflows", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/data/csv", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/ai/conversations", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([wsData, ctxData, verData, wfData, csvData]) => {
+      .then(([wsData, ctxData, verData, wfData, csvData, convData]) => {
         if (!active) return;
+        if (convData && Array.isArray(convData.conversations)) {
+          setConversations(convData.conversations);
+        }
 
         const docs = Array.isArray(ctxData?.documents) ? ctxData.documents : [];
         const claims = Array.isArray(verData?.claims) ? verData.claims : [];
@@ -193,7 +201,7 @@ export function AskNexoraHub() {
         const aiRes = await fetch("/api/ai/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt: query }),
+          body: JSON.stringify({ prompt: query, tier: aiTier }),
         });
         if (aiRes.ok) {
           const aiJson = (await aiRes.json()) as {
@@ -503,11 +511,39 @@ export function AskNexoraHub() {
               placeholder="Enter a technical claim, module name, or audit prompt to run live checks..."
               className="h-10 flex-1 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
             />
+            <select
+              aria-label="Gemini Model Router Tier"
+              value={aiTier}
+              onChange={(e) => setAiTier(e.target.value as "fast" | "balanced" | "pro")}
+              className="h-10 rounded-md border border-line bg-canvas px-2.5 text-xs text-ink"
+            >
+              <option value="fast">Fast (Flash Lite)</option>
+              <option value="balanced">Balanced (3.5 Flash)</option>
+              <option value="pro">Reasoning (3.1 Pro)</option>
+            </select>
             <Button type="submit" variant="primary" size="md" loading={running}>
               <Play size={14} weight="fill" aria-hidden="true" />
               <span>Run Live Trace</span>
             </Button>
           </form>
+
+          {conversations.length > 0 && (
+            <div className="rounded border border-line bg-subtle p-3 space-y-2 text-xs">
+              <div className="font-semibold text-ink">Recent Conversation Memory ({conversations.length})</div>
+              <div className="flex flex-wrap gap-1.5">
+                {conversations.slice(0, 6).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setAskPrompt(c.title.replace(/\.\.\.$/, ""))}
+                    className="rounded border border-line bg-canvas px-2.5 py-1 text-[11px] text-ink-secondary hover:bg-hover cursor-pointer"
+                  >
+                    {c.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {traceNotice && (
             <div className="rounded-md border border-line bg-subtle px-3.5 py-2 text-xs text-ink-secondary">

@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: nexora-backend
+  servlet:
+    multipart:
+      max-file-size: 12MB
+      max-request-size: 12MB
   jackson:
     serialization:
       write-dates-as-timestamps: false

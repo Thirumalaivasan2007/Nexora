@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   Buildings,
   CaretDown,
   CaretRight,
@@ -244,6 +245,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell />
             <WorkspaceAuthControls />
             <button
               type="button"
@@ -391,6 +393,88 @@ function WorkspaceSwitcher({ fallbackName }: { fallbackName: string }) {
                 </button>
               );
             })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificationBell() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [items, setItems] = useState<Array<{ id: string; title: string; body: string; readAt: string | null }>>([]);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user?.workspaceId) return;
+    fetch("/api/platform/notifications", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { notifications?: typeof items; unreadCount?: number } | null) => {
+        if (d) {
+          if (Array.isArray(d.notifications)) setItems(d.notifications);
+          if (typeof d.unreadCount === "number") setUnread(d.unreadCount);
+        }
+      })
+      .catch(() => {});
+  }, [user?.workspaceId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  if (!user) return null;
+
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Workspace notifications"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-md border border-line bg-subtle text-ink-secondary hover:bg-hover hover:text-ink transition-colors cursor-pointer"
+      >
+        <Bell size={16} aria-hidden="true" />
+        {unread > 0 && (
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 font-mono text-[10px] font-semibold text-[var(--accent-primary-fg)]">
+            {unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-11 z-50 w-80 rounded-md border border-line bg-surface p-2 shadow-[var(--shadow-lg)] text-xs">
+          <div className="flex items-center justify-between border-b border-line-subtle px-2 py-1.5">
+            <span className="font-semibold text-ink">Notifications</span>
+            {unread > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/platform/notifications/read-all", { method: "POST" });
+                  setUnread(0);
+                  setItems((p) => p.map((n) => ({ ...n, readAt: n.readAt ?? "now" })));
+                }}
+                className="text-[11px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+              >
+                Mark all read
+              </button>
+            )}
+          </div>
+          <div className="max-h-72 overflow-y-auto divide-y divide-line-subtle">
+            {items.length === 0 ? (
+              <div className="p-4 text-center text-ink-muted">No workspace notifications yet.</div>
+            ) : (
+              items.slice(0, 8).map((n) => (
+                <div key={n.id} className={`p-2.5 ${n.readAt ? "opacity-75" : "bg-brand-soft/40"}`}>
+                  <div className="font-semibold text-ink">{n.title}</div>
+                  <div className="text-ink-secondary mt-0.5">{n.body}</div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

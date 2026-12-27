@@ -85,7 +85,8 @@ public class VerifyController {
         }
 
         final List<AnalyzersService.ClaimDoc> finalDocsForCheck = docsForCheck;
-        java.util.Optional<AnalyzersService.ClaimVerificationResult> aiVerified = geminiService.verifyClaim(claim, finalDocsForCheck);
+        java.util.Optional<AnalyzersService.ClaimVerificationResult> aiVerified = geminiService.verifyClaimTracked(
+                ws != null ? ws.getId() : session.workspaceId(), session.email(), claim, finalDocsForCheck);
         boolean aiPowered = aiVerified.isPresent();
         AnalyzersService.ClaimVerificationResult verified = aiVerified
                 .orElseGet(() -> analyzers.verifyClaimDeterministically(claim, finalDocsForCheck));

@@ -2,14 +2,9 @@ package ai.nexora.backend.controller;
 
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.DatabaseHealthService;
+import ai.nexora.backend.service.PublicHttpClientService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.util.Locale;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,15 +17,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class OperationsController {
     private final AuthSessionService sessionService;
     private final DatabaseHealthService healthService;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
+    private final PublicHttpClientService httpService;
 
     public OperationsController(
             AuthSessionService sessionService,
-            DatabaseHealthService healthService) {
+            DatabaseHealthService healthService,
+            PublicHttpClientService httpService) {
         this.sessionService = sessionService;
         this.healthService = healthService;
+        this.httpService = httpService;
     }
 
     @PostMapping("/probe")
@@ -53,46 +48,15 @@ public class OperationsController {
             );
         }
 
-        URI uri;
-        try {
-            uri = URI.create(raw);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
-                throw new IllegalArgumentException("HTTPS required");
-            }
-        } catch (Exception e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Only public https:// endpoints or /api/health are permitted.");
-        }
-
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        if ("169.254.169.254".equals(host) || "metadata.google.internal".equals(host)
-                || "localhost".equals(host) || "127.0.0.1".equals(host)
-                || host.startsWith("10.") || host.startsWith("192.168.")
-                || host.matches("^172\\.(1[6-9]|2\\d|3[0-1])\\..*")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Only public https:// endpoints or /api/health are permitted.");
-        }
-
-        try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(5))
-                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                    .build();
-            HttpResponse<Void> res = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
-            return Map.of(
-                    "target", uri.toString(),
-                    "ok", res.statusCode() >= 200 && res.statusCode() < 400,
-                    "status", res.statusCode(),
-                    "latencyMs", System.currentTimeMillis() - started,
-                    "detail", "HTTP " + res.statusCode()
-            );
-        } catch (Exception e) {
-            return Map.of(
-                    "target", uri.toString(),
-                    "ok", false,
-                    "status", 0,
-                    "latencyMs", System.currentTimeMillis() - started,
-                    "detail", e.getMessage() != null ? e.getMessage() : "Endpoint unreachable"
-            );
-        }
+        Map<String, Object> res = httpService.executeRequest(raw, "HEAD", Map.of(), "");
+        return Map.of(
+                "target", res.get("target"),
+                "ok", res.get("ok"),
+                "status", res.get("status"),
+                "latencyMs", res.get("latencyMs"),
+                "detail", Boolean.TRUE.equals(res.get("ok"))
+                        ? "HTTP " + res.get("status")
+                        : String.valueOf(res.get("body"))
+        );
     }
 }

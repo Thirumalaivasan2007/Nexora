@@ -40,6 +40,9 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
   const [liveDocs, setLiveDocs] = useState<
     Array<{ id: string; title: string; kind: string; division: string; status: string }>
   >([]);
+  const [searchResults, setSearchResults] = useState<
+    Array<{ type: string; title: string; subtitle: string; href: string }>
+  >([]);
 
   useEffect(() => {
     let active = true;
@@ -55,6 +58,26 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/platform/search?q=${encodeURIComponent(q)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { results?: typeof searchResults } | null) => {
+          if (active && d?.results) setSearchResults(d.results);
+        })
+        .catch(() => {});
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   const items: PaletteItem[] = useMemo(() => {
     const navItems: PaletteItem[] = [
@@ -95,8 +118,8 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
       },
       {
         id: "act-scanner",
-        title: "Open Live Repository & Secret Scanner",
-        subtitle: "Scan real files in src/ and inspect JSON / JWT / Regex tools",
+        title: "Open Developer AI & Artifact Scanner",
+        subtitle: "Scan workspace artifacts and run Code Studio, API Tester & JS Sandbox",
         group: "Quick Actions",
         href: "/workspace/developer",
       },
@@ -116,8 +139,18 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
       },
     ];
 
-    return [...actions, ...navItems, ...docItems];
-  }, [liveDocs, theme, toggleTheme]);
+    const dbSearchItems: PaletteItem[] = query.trim().length >= 2
+      ? searchResults.map((r, i) => ({
+          id: `search-${r.type}-${i}`,
+          title: r.title,
+          subtitle: `${r.type} · ${r.subtitle}`,
+          group: "Indexed Context" as const,
+          href: r.href,
+        }))
+      : docItems;
+
+    return [...actions, ...navItems, ...dbSearchItems];
+  }, [liveDocs, query, searchResults, theme, toggleTheme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

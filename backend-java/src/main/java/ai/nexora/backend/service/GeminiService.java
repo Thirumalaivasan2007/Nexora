@@ -1,8 +1,12 @@
 package ai.nexora.backend.service;
 
 import ai.nexora.backend.config.NexoraProperties;
+import ai.nexora.backend.domain.AiUsageLogEntity;
 import ai.nexora.backend.domain.ContextDocumentEntity;
 import ai.nexora.backend.domain.VerificationClaimEntity;
+import ai.nexora.backend.domain.WorkspaceSettingEntity;
+import ai.nexora.backend.repository.AiUsageLogRepository;
+import ai.nexora.backend.repository.WorkspaceSettingRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
@@ -12,6 +16,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,6 +37,8 @@ public class GeminiService {
 
     private final NexoraProperties properties;
     private final ObjectMapper objectMapper;
+    private final AiUsageLogRepository usageRepo;
+    private final WorkspaceSettingRepository settingRepo;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(12))
             .build();
@@ -42,9 +51,15 @@ public class GeminiService {
             String model
     ) {}
 
-    public GeminiService(NexoraProperties properties, ObjectMapper objectMapper) {
+    public GeminiService(
+            NexoraProperties properties,
+            ObjectMapper objectMapper,
+            AiUsageLogRepository usageRepo,
+            WorkspaceSettingRepository settingRepo) {
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.usageRepo = usageRepo;
+        this.settingRepo = settingRepo;
     }
 
     public boolean isConfigured() {
@@ -56,13 +71,52 @@ public class GeminiService {
         return properties.getGeminiModel();
     }
 
+    public String resolveModelForTier(String tier) {
+        if (tier == null) return getModelName();
+        return switch (tier.trim().toLowerCase(Locale.ROOT)) {
+            case "balanced" -> "gemini-3.5-flash";
+            case "pro", "reasoning" -> "gemini-3.1-pro-preview";
+            case "vision" -> "gemini-3.5-flash";
+            case "audio", "transcribe" -> "gemini-transcribe-1";
+            case "tts", "voice" -> "gemini-3.8-flash-tts";
+            case "image" -> "gemini-3.1-flash-image";
+            default -> getModelName();
+        };
+    }
+
+    public boolean isWithinQuota(UUID workspaceId) {
+        if (workspaceId == null) return true;
+        int limit = settingRepo.findById(workspaceId)
+                .map(WorkspaceSettingEntity::getMonthlyTokenLimit)
+                .orElse(2_000_000);
+        if (limit <= 0) return true;
+        OffsetDateTime monthStart = OffsetDateTime.now(ZoneOffset.UTC)
+                .withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
+        long used = usageRepo.sumTokensSince(workspaceId, monthStart);
+        return used < limit;
+    }
+
     public Optional<AskResult> askWorkspace(
             String workspaceName,
             String organization,
             String question,
             List<ContextDocumentEntity> docs,
             List<VerificationClaimEntity> claims) {
-        if (!isConfigured()) return Optional.empty();
+        return askWorkspaceTracked(null, "system", "Ask NEXORA", "fast",
+                workspaceName, organization, question, docs, claims);
+    }
+
+    public Optional<AskResult> askWorkspaceTracked(
+            UUID workspaceId,
+            String actor,
+            String division,
+            String tier,
+            String workspaceName,
+            String organization,
+            String question,
+            List<ContextDocumentEntity> docs,
+            List<VerificationClaimEntity> claims) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
 
         StringBuilder contextBlock = new StringBuilder();
         if (docs == null || docs.isEmpty()) {
@@ -109,7 +163,8 @@ public class GeminiService {
                 %s
                 """.formatted(workspaceName, organization, contextBlock, question);
 
-        Optional<JsonNode> jsonOpt = callGeminiJson(prompt);
+        String targetModel = resolveModelForTier(tier);
+        Optional<JsonNode> jsonOpt = callGeminiJsonTracked(workspaceId, actor, division, targetModel, prompt);
         if (jsonOpt.isEmpty()) return Optional.empty();
         JsonNode root = jsonOpt.get();
 
@@ -119,13 +174,21 @@ public class GeminiService {
         List<String> citations = readStringArray(root.path("citations"), 6);
         List<String> steps = readStringArray(root.path("suggestedSteps"), 4);
         int conf = clampConfidence(root.path("confidence").asInt(82));
-        return Optional.of(new AskResult(answer, citations, steps, conf, getModelName()));
+        return Optional.of(new AskResult(answer, citations, steps, conf, targetModel));
     }
 
     public Optional<AnalyzersService.ClaimVerificationResult> verifyClaim(
             String claim,
             List<AnalyzersService.ClaimDoc> workspaceDocs) {
-        if (!isConfigured()) return Optional.empty();
+        return verifyClaimTracked(null, "system", claim, workspaceDocs);
+    }
+
+    public Optional<AnalyzersService.ClaimVerificationResult> verifyClaimTracked(
+            UUID workspaceId,
+            String actor,
+            String claim,
+            List<AnalyzersService.ClaimDoc> workspaceDocs) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
 
         StringBuilder corpus = new StringBuilder();
         if (workspaceDocs == null || workspaceDocs.isEmpty()) {
@@ -165,7 +228,7 @@ public class GeminiService {
                 %s
                 """.formatted(corpus, claim);
 
-        Optional<JsonNode> jsonOpt = callGeminiJson(prompt);
+        Optional<JsonNode> jsonOpt = callGeminiJsonTracked(workspaceId, actor, "VeriFlow", getModelName(), prompt);
         if (jsonOpt.isEmpty()) return Optional.empty();
         JsonNode root = jsonOpt.get();
 
@@ -183,7 +246,11 @@ public class GeminiService {
     }
 
     public Optional<List<Map<String, String>>> compileWorkflow(String goalPrompt) {
-        if (!isConfigured()) return Optional.empty();
+        return compileWorkflowTracked(null, "system", goalPrompt);
+    }
+
+    public Optional<List<Map<String, String>>> compileWorkflowTracked(UUID workspaceId, String actor, String goalPrompt) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
 
         String prompt = """
                 You are FlowPilot inside NEXORA. Convert the user's automation goal into 3 to 5 clear sequential workflow steps.
@@ -203,7 +270,7 @@ public class GeminiService {
                 %s
                 """.formatted(goalPrompt);
 
-        Optional<JsonNode> jsonOpt = callGeminiJson(prompt);
+        Optional<JsonNode> jsonOpt = callGeminiJsonTracked(workspaceId, actor, "FlowPilot", getModelName(), prompt);
         if (jsonOpt.isEmpty()) return Optional.empty();
         JsonNode nodesArr = jsonOpt.get().path("nodes");
         if (!nodesArr.isArray() || nodesArr.size() < 2) return Optional.empty();
@@ -262,24 +329,132 @@ public class GeminiService {
                 snippet
         );
 
-        Optional<JsonNode> jsonOpt = callGeminiJson(prompt);
+        Optional<JsonNode> jsonOpt = callGeminiJsonTracked(null, "system", "Developer & Security", getModelName(), prompt);
         if (jsonOpt.isEmpty()) return Optional.empty();
         String s = jsonOpt.get().path("summary").asText("").trim();
         return s.isEmpty() ? Optional.empty() : Optional.of(s);
     }
 
-    private Optional<JsonNode> callGeminiJson(String promptText) {
+    /**
+     * Reusable JSON generator for Developer, Learning, Business, Research, Data, and Digital Twin domains.
+     */
+    public Optional<JsonNode> runDomainTask(UUID workspaceId, String actor, String division, String tier, String promptText) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
+        return callGeminiJsonTracked(workspaceId, actor, division, resolveModelForTier(tier), promptText);
+    }
+
+    public Optional<String> analyzeMultimodalInline(
+            UUID workspaceId,
+            String actor,
+            String division,
+            String tier,
+            String mimeType,
+            String base64Data,
+            String promptText) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
+        String model = resolveModelForTier(tier);
         List<String> candidates = new ArrayList<>();
-        String primary = getModelName();
-        candidates.add(primary);
-        for (String alt : List.of("gemini-3.5-flash", "gemini-flash-lite-latest")) {
-            if (!alt.equalsIgnoreCase(primary)) {
+        candidates.add(model);
+        if (!"gemini-3.5-flash".equals(model)) candidates.add("gemini-3.5-flash");
+        if (!"gemini-3.5-flash-lite".equals(model)) candidates.add("gemini-3.5-flash-lite");
+
+        for (String m : candidates) {
+            try {
+                String url = BASE_URL + URLEncoder.encode(m, StandardCharsets.UTF_8) + ":generateContent";
+                Map<String, Object> inlineData = Map.of("mimeType", mimeType, "data", base64Data);
+                Map<String, Object> payload = Map.of(
+                        "contents", List.of(Map.of(
+                                "role", "user",
+                                "parts", List.of(
+                                        Map.of("inlineData", inlineData),
+                                        Map.of("text", promptText)
+                                )
+                        ))
+                );
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(30))
+                        .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", properties.getGeminiApiKey())
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                objectMapper.writeValueAsString(payload),
+                                StandardCharsets.UTF_8
+                        ))
+                        .build();
+                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                    JsonNode respJson = objectMapper.readTree(res.body());
+                    recordUsage(workspaceId, actor, division, m, respJson);
+                    String text = respJson.path("candidates").path(0)
+                            .path("content").path("parts").path(0)
+                            .path("text").asText("").trim();
+                    if (!text.isEmpty()) return Optional.of(text);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<Map<String, String>> generateImageAsset(UUID workspaceId, String actor, String promptText) {
+        if (!isConfigured() || !isWithinQuota(workspaceId)) return Optional.empty();
+        for (String m : List.of("gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-nano-banana-3")) {
+            try {
+                String url = BASE_URL + URLEncoder.encode(m, StandardCharsets.UTF_8) + ":generateContent";
+                Map<String, Object> payload = Map.of(
+                        "contents", List.of(Map.of(
+                                "role", "user",
+                                "parts", List.of(Map.of("text", promptText))
+                        ))
+                );
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofSeconds(35))
+                        .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", properties.getGeminiApiKey())
+                        .POST(HttpRequest.BodyPublishers.ofString(
+                                objectMapper.writeValueAsString(payload),
+                                StandardCharsets.UTF_8
+                        ))
+                        .build();
+                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                    JsonNode respJson = objectMapper.readTree(res.body());
+                    recordUsage(workspaceId, actor, "Research & Creation", m, respJson);
+                    JsonNode parts = respJson.path("candidates").path(0).path("content").path("parts");
+                    if (parts.isArray()) {
+                        for (JsonNode p : parts) {
+                            JsonNode inline = p.path("inlineData");
+                            if (!inline.isMissingNode() && !inline.path("data").asText("").isEmpty()) {
+                                String mime = inline.path("mimeType").asText("image/png");
+                                String data = inline.path("data").asText("");
+                                return Optional.of(Map.of(
+                                        "mimeType", mime,
+                                        "dataUrl", "data:" + mime + ";base64," + data,
+                                        "model", m
+                                ));
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<JsonNode> callGeminiJsonTracked(
+            UUID workspaceId, String actor, String division, String primaryModel, String promptText) {
+        List<String> candidates = new ArrayList<>();
+        candidates.add(primaryModel);
+        for (String alt : List.of("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-lite-latest")) {
+            if (!alt.equalsIgnoreCase(primaryModel)) {
                 candidates.add(alt);
             }
         }
 
         for (String model : candidates) {
-            Optional<JsonNode> res = callSingleModel(model, promptText);
+            Optional<JsonNode> res = callSingleModel(workspaceId, actor, division, model, promptText);
             if (res.isPresent()) {
                 return res;
             }
@@ -287,7 +462,8 @@ public class GeminiService {
         return Optional.empty();
     }
 
-    private Optional<JsonNode> callSingleModel(String model, String promptText) {
+    private Optional<JsonNode> callSingleModel(
+            UUID workspaceId, String actor, String division, String model, String promptText) {
         try {
             String url = BASE_URL + URLEncoder.encode(model, StandardCharsets.UTF_8) + ":generateContent";
 
@@ -321,6 +497,8 @@ public class GeminiService {
             }
 
             JsonNode respJson = objectMapper.readTree(res.body());
+            recordUsage(workspaceId, actor, division, model, respJson);
+
             String text = respJson.path("candidates").path(0)
                     .path("content").path("parts").path(0)
                     .path("text").asText("").trim();
@@ -331,6 +509,30 @@ public class GeminiService {
         } catch (Exception e) {
             System.err.println("[GeminiService] model=" + model + " exception=" + e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    private void recordUsage(UUID workspaceId, String actor, String division, String model, JsonNode respJson) {
+        if (workspaceId == null) return;
+        try {
+            JsonNode meta = respJson.path("usageMetadata");
+            int promptTokens = meta.path("promptTokenCount").asInt(0);
+            int candTokens = meta.path("candidatesTokenCount").asInt(0);
+            int total = meta.path("totalTokenCount").asInt(promptTokens + candTokens);
+            // Approximate micro-USD estimate ($0.10/1M input, $0.40/1M output for Flash Lite; scaled cleanly)
+            int microUsd = (int) Math.max(1, Math.round(promptTokens * 0.1 + candTokens * 0.4));
+
+            AiUsageLogEntity entry = new AiUsageLogEntity();
+            entry.setWorkspaceId(workspaceId);
+            entry.setDivision(division != null ? division : "General");
+            entry.setModel(model);
+            entry.setPromptTokens(promptTokens);
+            entry.setCandidatesTokens(candTokens);
+            entry.setTotalTokens(total);
+            entry.setEstimatedCostMicroUsd(microUsd);
+            entry.setActor(actor != null ? actor : "workspace");
+            usageRepo.save(entry);
+        } catch (Exception ignored) {
         }
     }
 

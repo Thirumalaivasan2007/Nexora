@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
-import { CheckCircle, Play, Plus, Trash, Warning } from "@phosphor-icons/react";
-import { AgentItem } from "@/lib/nexora-data";
+import React, { useEffect, useState } from "react";
+import { CheckCircle, Eye, Microphone, Play, Plus, Sparkle, Trash } from "@phosphor-icons/react";
 import {
   Button,
   Panel,
@@ -11,208 +10,173 @@ import {
   TabStrip,
 } from "@/components/ui/Primitives";
 
-type AgentTab = "orchestration" | "studio";
+type AgentTab = "orchestration" | "studio" | "multimodal";
 
-const AGENTS_STORAGE_KEY = "nexora-custom-agents";
-const AGENTS_EVENT = "nexora-agents-change";
-const EMPTY_JSON = "[]";
-
-function subscribeAgents(cb: () => void) {
-  window.addEventListener(AGENTS_EVENT, cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    window.removeEventListener(AGENTS_EVENT, cb);
-    window.removeEventListener("storage", cb);
-  };
+interface AgentRecord {
+  id: string;
+  name: string;
+  role: string;
+  systemPrompt: string;
+  model: string;
+  permission: string;
+  status: string;
 }
 
-function getAgentsSnapshot() {
-  try {
-    return localStorage.getItem(AGENTS_STORAGE_KEY) ?? EMPTY_JSON;
-  } catch {
-    return EMPTY_JSON;
-  }
+interface AgentRunRecord {
+  id: string;
+  goal: string;
+  agentNames: string[];
+  status: string;
+  outputSummary: string;
+  logs: string[];
+  durationMs: number;
+  createdAt: string;
 }
 
-function getAgentsServerSnapshot() {
-  return EMPTY_JSON;
-}
-
-function saveAgentsList(next: AgentItem[]) {
-  try {
-    localStorage.setItem(AGENTS_STORAGE_KEY, JSON.stringify(next));
-    window.dispatchEvent(new Event(AGENTS_EVENT));
-  } catch {
-    // Ignore storage write errors
-  }
+interface AgentTemplate {
+  name: string;
+  role: string;
+  permission: string;
+  model: string;
+  systemPrompt: string;
 }
 
 export function AgentOSWorkspace() {
   const [tab, setTab] = useState<AgentTab>("orchestration");
-  const rawAgents = useSyncExternalStore(
-    subscribeAgents,
-    getAgentsSnapshot,
-    getAgentsServerSnapshot
-  );
+  const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [runs, setRuns] = useState<AgentRunRecord[]>([]);
+  const [templates, setTemplates] = useState<AgentTemplate[]>([]);
 
-  let agents: AgentItem[] = [];
-  try {
-    const parsed = JSON.parse(rawAgents);
-    if (Array.isArray(parsed)) agents = parsed as AgentItem[];
-  } catch {
-    agents = [];
-  }
-
-  const [selectedAgentId, setSelectedAgentId] = useState<string>("");
   const [missionPrompt, setMissionPrompt] = useState("");
   const [dispatching, setDispatching] = useState(false);
-  const [handoffLog, setHandoffLog] = useState<
-    Array<{ ok: boolean; text: string }>
-  >([]);
 
-  // Studio state
+  // Studio fields
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState("");
-  const [newPerm, setNewPerm] = useState<AgentItem["permission"]>("Read-Only");
+  const [newPrompt, setNewPrompt] = useState("");
+  const [newModel, setNewModel] = useState("gemini-3.5-flash-lite");
+  const [newPerm, setNewPerm] = useState("Read-Only");
 
-  const selectedAgent =
-    agents.find((a) => a.id === selectedAgentId) ?? agents[0] ?? null;
+  // Multimodal Vision / Voice fields
+  const [visionPrompt, setVisionPrompt] = useState("Describe all UI, architecture, or text inside this image.");
+  const [visionOutput, setVisionOutput] = useState<string | null>(null);
+  const [visionLoading, setVisionLoading] = useState(false);
+
+  const [voiceOutput, setVoiceOutput] = useState<string | null>(null);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/agents", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { agents?: AgentRecord[]; runs?: AgentRunRecord[]; templates?: AgentTemplate[] } | null) => {
+        if (!d) return;
+        if (Array.isArray(d.agents)) setAgents(d.agents);
+        if (Array.isArray(d.runs)) setRuns(d.runs);
+        if (Array.isArray(d.templates)) setTemplates(d.templates);
+      })
+      .catch(() => {});
+  }, []);
 
   const runMission = async (e: React.FormEvent) => {
     e.preventDefault();
     const goal = missionPrompt.trim();
     if (!goal) return;
-
     setDispatching(true);
-    const stamp = () => new Date().toTimeString().slice(0, 8);
-    const nextLogs: Array<{ ok: boolean; text: string }> = [];
-
     try {
-      // Execute real system verification + workspace scan sequentially
-      const healthRes = await fetch("/api/health", { cache: "no-store" });
-      const healthData = await healthRes.json();
-      nextLogs.push({
-        ok: healthRes.ok,
-        text: `[${stamp()}] Health Check (/api/health) -> ${String(
-          healthData?.message ?? healthRes.status
-        )}`,
-      });
-
-      const scanRes = await fetch("/api/scan", {
+      const res = await fetch("/api/agents/orchestrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ persistToContext: false }),
+        body: JSON.stringify({ goal }),
       });
-      const scanData = await scanRes.json();
-      if (scanRes.ok && scanData?.scan) {
-        nextLogs.push({
-          ok: true,
-          text: `[${stamp()}] Workspace Analyzer (/api/scan) -> Inspected ${scanData.scan.fileCount} artifacts (${scanData.scan.totalLines} lines, ${scanData.scan.secretFindings.length} secret alerts).`,
-        });
-      } else {
-        nextLogs.push({
-          ok: false,
-          text: `[${stamp()}] Workspace Analyzer (/api/scan) -> ${
-            scanData?.error || `HTTP ${scanRes.status}`
-          }`,
-        });
+      const d = (await res.json()) as { run?: AgentRunRecord };
+      if (res.ok && d.run) {
+        setRuns((p) => [d.run!, ...p]);
+        setMissionPrompt("");
       }
-
-      const aiRes = await fetch("/api/ai/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: goal }),
-      });
-      if (aiRes.ok) {
-        const aiData = (await aiRes.json()) as {
-          aiPowered?: boolean;
-          answer?: string;
-          model?: string;
-        };
-        if (aiData.answer) {
-          nextLogs.push({
-            ok: true,
-            text: `[${stamp()}] ${aiData.aiPowered ? "Gemini Agent" : "Agent Synthesis"} (${aiData.model ?? "ai"}) -> ${aiData.answer}`,
-          });
-        }
-      }
-
-      const verRes = await fetch("/api/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          claim: goal,
-          sourceDoc: selectedAgent?.name ?? "AgentOS Runner",
-        }),
-      });
-      const verData = await verRes.json();
-      if (verRes.ok && verData?.result) {
-        nextLogs.push({
-          ok: verData.result.status === "Verified",
-          text: `[${stamp()}] Evidence Verifier (/api/verify) -> ${verData.result.status} (${verData.result.confidence}% match · ${verData.result.citation})`,
-        });
-      } else {
-        nextLogs.push({
-          ok: false,
-          text: `[${stamp()}] Evidence Verifier (/api/verify) -> ${
-            verData?.error || `HTTP ${verRes.status}`
-          }`,
-        });
-      }
-
-      if (agents.length > 0) {
-        saveAgentsList(
-          agents.map((a) => ({
-            ...a,
-            lastAction: `Executed live checks for: "${goal}" at ${stamp()}`,
-          }))
-        );
-      }
-
-      setHandoffLog((prev) => [...nextLogs.reverse(), ...prev].slice(0, 15));
     } finally {
       setDispatching(false);
     }
   };
 
-  const updatePermission = (
-    agentId: string,
-    permission: AgentItem["permission"]
-  ) => {
-    saveAgentsList(
-      agents.map((a) => (a.id === agentId ? { ...a, permission } : a))
-    );
+  const createAgent = async (payload: { name: string; role: string; systemPrompt: string; model: string; permission: string }) => {
+    const res = await fetch("/api/agents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = (await res.json()) as { agent?: AgentRecord };
+    if (res.ok && d.agent) {
+      setAgents((p) => [d.agent!, ...p]);
+      setTab("orchestration");
+    }
   };
 
-  const deleteAgent = (agentId: string) => {
-    saveAgentsList(agents.filter((a) => a.id !== agentId));
-  };
-
-  const handleCreateAgent = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || !newRole.trim()) return;
-    const suffix =
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID().slice(0, 8)
-        : String(agents.length + 1);
-    const created: AgentItem = {
-      id: `ag-${suffix}`,
+    await createAgent({
       name: newName.trim(),
       role: newRole.trim(),
-      version: "v1.0.0",
+      systemPrompt: newPrompt.trim(),
+      model: newModel,
       permission: newPerm,
-      status: "Idle",
-      evalScore: 100,
-      tokensUsed: 0,
-      costUsd: 0,
-      memoryKeys: ["workspace-default"],
-      lastAction: "Registered cleanly; ready for real execution.",
-    };
-    saveAgentsList([created, ...agents]);
-    setSelectedAgentId(created.id);
+    });
     setNewName("");
     setNewRole("");
-    setTab("orchestration");
+    setNewPrompt("");
+  };
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setVisionLoading(true);
+    setVisionOutput(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await fetch("/api/ai/vision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mimeType: file.type || "image/png",
+            base64Data: String(reader.result ?? ""),
+            prompt: visionPrompt,
+          }),
+        });
+        const d = (await res.json()) as { analysis?: string; error?: string };
+        setVisionOutput(d.analysis ?? d.error ?? "Vision analysis failed.");
+      } finally {
+        setVisionLoading(false);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleAudioFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setVoiceLoading(true);
+    setVoiceOutput(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await fetch("/api/ai/voice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mimeType: file.type || "audio/mp3",
+            base64Data: String(reader.result ?? ""),
+          }),
+        });
+        const d = (await res.json()) as { transcript?: string; error?: string };
+        setVoiceOutput(d.transcript ?? d.error ?? "Voice transcription failed.");
+      } finally {
+        setVoiceLoading(false);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   return (
@@ -220,17 +184,13 @@ export function AgentOSWorkspace() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            AgentOS — AI &amp; Agent Runner
+            AgentOS — Multi-Agent Orchestration &amp; Multimodal Studio
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Register custom workspace agents, scope permission boundaries, and dispatch real backend verification &amp; scan runs.
+            Build persistent Gemini agents, install marketplace blueprints, coordinate multi-agent runs, and process Vision &amp; Voice inputs.
           </p>
         </div>
-
-        <StatusBadge
-          tone="info"
-          label={`${agents.length} registered agents`}
-        />
+        <StatusBadge tone="info" label={`${agents.length} workspace agents`} />
       </div>
 
       <TabStrip
@@ -238,257 +198,235 @@ export function AgentOSWorkspace() {
         value={tab}
         onChange={setTab}
         items={[
-          { id: "orchestration", label: "Orchestration & Roster", count: agents.length },
-          { id: "studio", label: "Create Agent" },
+          { id: "orchestration", label: "Multi-Agent Orchestrator", count: runs.length },
+          { id: "studio", label: "Agent Studio & Marketplace", count: agents.length },
+          { id: "multimodal", label: "Vision & Voice Agents" },
         ]}
       />
 
       {tab === "orchestration" && (
         <div className="space-y-6">
           <Panel padded>
-            <form
-              onSubmit={runMission}
-              className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end"
-            >
+            <form onSubmit={runMission} className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
               <div className="flex-1">
-                <label
-                  htmlFor="mission-input"
-                  className="block text-xs font-semibold text-ink mb-1"
-                >
-                  Run Real Workspace Checks (Health + Repo Scan + Claim Verification)
+                <label htmlFor="mission-input" className="block text-xs font-semibold text-ink mb-1">
+                  Coordinate Multi-Agent Goal across Active Workspace Agents
                 </label>
                 <input
                   id="mission-input"
                   type="text"
                   value={missionPrompt}
                   onChange={(e) => setMissionPrompt(e.target.value)}
-                  placeholder="Enter requirement or claim to run against live workspace APIs..."
-                  className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
+                  placeholder="e.g. Audit our latest architecture specs for security gaps and recommend deployment steps..."
+                  className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
               <Button type="submit" variant="primary" size="md" loading={dispatching}>
                 <Play size={14} weight="fill" aria-hidden="true" />
-                <span>Run Real Checks</span>
+                <span>Orchestrate Agents</span>
               </Button>
             </form>
           </Panel>
 
           <Panel>
             <PanelHeader
-              title="Registered Agent Profiles"
-              description="Manage custom agent roles and tool access boundaries."
-              actions={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setTab("studio")}
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  <span>New Agent</span>
-                </Button>
-              }
+              title="Persisted Multi-Agent Runs"
+              description="Step-by-step coordination output saved to PostgreSQL."
             />
-            {agents.length === 0 ? (
+            {runs.length === 0 ? (
               <div className="p-8 text-center text-xs text-ink-muted">
-                No custom agents registered yet. Open the{" "}
-                <button
-                  type="button"
-                  onClick={() => setTab("studio")}
-                  className="font-semibold text-[var(--accent-text)] underline cursor-pointer"
-                >
-                  Create Agent
-                </button>{" "}
-                tab to define your own agent profile, or run real workspace checks directly above.
+                No agent runs executed yet. Submit a mission above to coordinate your agents.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-subtle text-ink-muted">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Agent</th>
-                      <th className="px-3 py-2.5 font-medium">Permission</th>
-                      <th className="px-3 py-2.5 font-medium">Last Activity</th>
-                      <th className="px-4 py-2.5 font-medium text-right">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line-subtle">
-                    {agents.map((agent) => (
-                      <tr
-                        key={agent.id}
-                        onClick={() => setSelectedAgentId(agent.id)}
-                        className={`cursor-pointer transition-colors ${
-                          selectedAgent?.id === agent.id
-                            ? "bg-brand-soft"
-                            : "hover:bg-hover/60"
-                        }`}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-ink text-sm">
-                            {agent.name}
-                          </div>
-                          <div className="text-[11px] text-ink-muted">
-                            {agent.role}
-                          </div>
-                        </td>
-                        <td
-                          className="px-3 py-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <select
-                            aria-label={`Permission for ${agent.name}`}
-                            value={agent.permission}
-                            onChange={(e) =>
-                              updatePermission(
-                                agent.id,
-                                e.target.value as AgentItem["permission"]
-                              )
-                            }
-                            className="h-7 rounded border border-line bg-canvas px-2 text-xs text-ink"
-                          >
-                            <option value="Read-Only">Read-Only</option>
-                            <option value="Scoped Write">Scoped Write</option>
-                            <option value="External API">External API</option>
-                          </select>
-                        </td>
-                        <td className="px-3 py-3 text-ink-secondary">
-                          {agent.lastAction}
-                        </td>
-                        <td
-                          className="px-4 py-3 text-right"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            aria-label={`Remove ${agent.name}`}
-                            onClick={() => deleteAgent(agent.id)}
-                          >
-                            <Trash size={13} aria-hidden="true" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="divide-y divide-line-subtle">
+                {runs.map((run) => (
+                  <div key={run.id} className="p-5 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-ink">{run.goal}</span>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge tone="verified" label={run.status} />
+                        <span className="font-mono text-ink-muted">{run.durationMs}ms</span>
+                      </div>
+                    </div>
+                    <p className="text-sm text-ink-secondary leading-relaxed">{run.outputSummary}</p>
+                    <div className="space-y-1 pt-1 font-mono text-[11px] text-ink-muted">
+                      {run.logs.map((l, idx) => (
+                        <div key={idx} className="flex items-start gap-1.5">
+                          <CheckCircle size={13} className="text-[var(--status-verified)] shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{l}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-          </Panel>
-
-          <Panel>
-            <PanelHeader
-              title="Live Execution Output Log"
-              description="Actual HTTP & verification outputs from dispatched checks."
-            />
-            <div className="p-4 space-y-2 font-mono text-xs">
-              {handoffLog.length === 0 ? (
-                <div className="text-center text-ink-muted py-3">
-                  No runs executed yet. Submit a goal above to inspect live API results.
-                </div>
-              ) : (
-                handoffLog.map((entry, i) => (
-                  <div
-                    key={`${entry.text}-${i}`}
-                    className="flex items-start gap-2 rounded border border-line-subtle bg-subtle px-3 py-2 text-ink-secondary"
-                  >
-                    {entry.ok ? (
-                      <CheckCircle
-                        size={14}
-                        className="text-[var(--status-verified)] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Warning
-                        size={14}
-                        className="text-[var(--status-warning)] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="break-all">{entry.text}</span>
-                  </div>
-                ))
-              )}
-            </div>
           </Panel>
         </div>
       )}
 
       {tab === "studio" && (
-        <Panel padded className="max-w-2xl">
-          <form onSubmit={handleCreateAgent} className="space-y-4">
-            <div>
-              <h2 className="text-base font-semibold text-ink">
-                Create Workspace Agent
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                Define a real agent profile and access boundary stored locally for your workspace.
-              </p>
-            </div>
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Panel padded className="lg:col-span-6 space-y-4">
+            <h2 className="text-base font-semibold text-ink">Create Custom Agent</h2>
+            <form onSubmit={handleCreateSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-ink mb-1">Agent Name</label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Security Reviewer"
+                  className="h-9 w-full rounded border border-line bg-canvas px-3 text-ink"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-1">Role</label>
+                <input
+                  type="text"
+                  required
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value)}
+                  placeholder="Vulnerability & Auth Reviewer"
+                  className="h-9 w-full rounded border border-line bg-canvas px-3 text-ink"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-1">System Instructions</label>
+                <textarea
+                  rows={3}
+                  value={newPrompt}
+                  onChange={(e) => setNewPrompt(e.target.value)}
+                  placeholder="Focus on tenant isolation and OWASP top 10..."
+                  className="w-full rounded border border-line bg-canvas p-2.5 text-ink"
+                />
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div>
+                  <label className="block font-medium text-ink mb-1">Gemini Model Tier</label>
+                  <select
+                    value={newModel}
+                    onChange={(e) => setNewModel(e.target.value)}
+                    className="h-9 w-full rounded border border-line bg-canvas px-2 text-ink"
+                  >
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
+                    <option value="gemini-3.5-flash">gemini-3.5-flash (Balanced)</option>
+                    <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Pro)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-ink mb-1">Permission Boundary</label>
+                  <select
+                    value={newPerm}
+                    onChange={(e) => setNewPerm(e.target.value)}
+                    className="h-9 w-full rounded border border-line bg-canvas px-2 text-ink"
+                  >
+                    <option value="Read-Only">Read-Only</option>
+                    <option value="Propose Actions">Propose Actions</option>
+                    <option value="Scoped Execution">Scoped Execution</option>
+                  </select>
+                </div>
+              </div>
+              <Button type="submit" variant="primary" size="md">
+                <Plus size={14} aria-hidden="true" />
+                <span>Save Agent to Workspace</span>
+              </Button>
+            </form>
+          </Panel>
 
-            <div>
-              <label
-                htmlFor="studio-name"
-                className="block text-xs font-medium text-ink mb-1"
-              >
-                Agent Name
-              </label>
-              <input
-                id="studio-name"
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Security Audit Agent"
-                className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-              />
-            </div>
+          <div className="lg:col-span-6 space-y-5">
+            <Panel>
+              <PanelHeader title="Active Agents" description="Persisted in your workspace." />
+              <div className="divide-y divide-line-subtle text-xs">
+                {agents.length === 0 ? (
+                  <div className="p-5 text-ink-muted">No custom agents added yet. Install one from Marketplace below.</div>
+                ) : (
+                  agents.map((a) => (
+                    <div key={a.id} className="flex items-center justify-between gap-2 px-4 py-3">
+                      <div>
+                        <div className="font-semibold text-ink">{a.name}</div>
+                        <div className="text-ink-muted">{a.role} · {a.model} · {a.permission}</div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          const r = await fetch(`/api/agents?id=${encodeURIComponent(a.id)}`, { method: "DELETE" });
+                          if (r.ok) setAgents((p) => p.filter((x) => x.id !== a.id));
+                        }}
+                      >
+                        <Trash size={13} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </Panel>
 
-            <div>
-              <label
-                htmlFor="studio-role"
-                className="block text-xs font-medium text-ink mb-1"
-              >
-                Responsibility / Task Scope
-              </label>
-              <input
-                id="studio-role"
-                type="text"
-                required
-                value={newRole}
-                onChange={(e) => setNewRole(e.target.value)}
-                placeholder="e.g. Run periodic code & schema checks on repository"
-                className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-              />
-            </div>
+            <Panel>
+              <PanelHeader title="Agent Marketplace Templates" description="Install prebuilt agent roles in one click." />
+              <div className="divide-y divide-line-subtle text-xs">
+                {templates.map((tpl) => (
+                  <div key={tpl.name} className="flex items-center justify-between gap-2 px-4 py-3">
+                    <div>
+                      <div className="font-semibold text-ink">{tpl.name}</div>
+                      <div className="text-ink-muted">{tpl.role} · {tpl.model}</div>
+                    </div>
+                    <Button size="sm" variant="secondary" onClick={() => createAgent(tpl)}>
+                      <Sparkle size={13} aria-hidden="true" />
+                      <span>Install</span>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          </div>
+        </div>
+      )}
 
-            <div>
-              <label
-                htmlFor="studio-perm"
-                className="block text-xs font-medium text-ink mb-1"
-              >
-                Permission Boundary
-              </label>
-              <select
-                id="studio-perm"
-                value={newPerm}
-                onChange={(e) =>
-                  setNewPerm(e.target.value as AgentItem["permission"])
-                }
-                className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-              >
-                <option value="Read-Only">Read-Only (Context &amp; Inspect)</option>
-                <option value="Scoped Write">Scoped Write (Scan &amp; Verify)</option>
-                <option value="External API">External API (Webhooks / Probes)</option>
-              </select>
+      {tab === "multimodal" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Panel padded className="space-y-3 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-sm text-ink">
+              <Eye size={17} className="text-[var(--accent-text)]" aria-hidden="true" />
+              <span>AI Vision Agent (gemini-3.5-flash)</span>
             </div>
+            <input
+              type="text"
+              value={visionPrompt}
+              onChange={(e) => setVisionPrompt(e.target.value)}
+              className="h-9 w-full rounded border border-line bg-canvas px-3 text-ink"
+              placeholder="Instruction for image analysis..."
+            />
+            <label className="inline-flex h-9 items-center gap-2 rounded border border-line bg-surface px-3 font-medium text-ink hover:bg-hover cursor-pointer">
+              <span>{visionLoading ? "Analyzing Image..." : "Upload Screenshot / Diagram"}</span>
+              <input type="file" accept="image/*" onChange={handleImageFile} className="sr-only" />
+            </label>
+            {visionOutput && (
+              <div className="rounded border border-line bg-subtle p-3.5 text-sm text-ink whitespace-pre-line">
+                {visionOutput}
+              </div>
+            )}
+          </Panel>
 
-            <Button type="submit" variant="primary" size="md">
-              <Plus size={14} aria-hidden="true" />
-              <span>Register Agent to Roster</span>
-            </Button>
-          </form>
-        </Panel>
+          <Panel padded className="space-y-3 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-sm text-ink">
+              <Microphone size={17} className="text-[var(--accent-text)]" aria-hidden="true" />
+              <span>AI Voice Transcriber (gemini-transcribe-1)</span>
+            </div>
+            <p className="text-ink-muted">Upload voice notes (.mp3, .wav, .m4a, .webm) to transcribe and extract action items.</p>
+            <label className="inline-flex h-9 items-center gap-2 rounded border border-line bg-surface px-3 font-medium text-ink hover:bg-hover cursor-pointer">
+              <span>{voiceLoading ? "Transcribing Audio..." : "Upload Audio Recording"}</span>
+              <input type="file" accept="audio/*" onChange={handleAudioFile} className="sr-only" />
+            </label>
+            {voiceOutput && (
+              <div className="rounded border border-line bg-subtle p-3.5 text-sm text-ink whitespace-pre-line">
+                {voiceOutput}
+              </div>
+            )}
+          </Panel>
+        </div>
       )}
     </div>
   );

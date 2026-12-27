@@ -25,6 +25,20 @@ export function FlowPilotWorkspace() {
   const [nlPrompt, setNlPrompt] = useState("");
   const [runLogs, setRunLogs] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<Array<{ name: string; schedule: string; nodes: WorkflowNodeItem[] }>>([]);
+  const [approvals, setApprovals] = useState<Array<{ id: string; workflowName: string; requestedBy: string; status: string }>>([]);
+
+  useEffect(() => {
+    fetch("/api/workflows/templates", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { templates?: typeof templates } | null) => { if (d?.templates) setTemplates(d.templates); })
+      .catch(() => {});
+
+    fetch("/api/workflows/approvals", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { approvals?: typeof approvals } | null) => { if (d?.approvals) setApprovals(d.approvals); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch("/api/workflows", { cache: "no-store" })
@@ -466,6 +480,135 @@ export function FlowPilotWorkspace() {
           </div>
         </div>
       )}
+
+      {/* Templates & Human Approvals Row */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel>
+          <PanelHeader title="Workflow Templates" description="Launch common governance or data automation pipelines in one click." />
+          <div className="divide-y divide-line-subtle text-xs">
+            {templates.map((t) => (
+              <div key={t.name} className="flex items-center justify-between gap-2 px-4 py-3">
+                <div>
+                  <div className="font-semibold text-ink">{t.name}</div>
+                  <div className="font-mono text-[11px] text-ink-muted">{t.schedule} · {t.nodes.length} steps</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const res = await fetch("/api/workflows", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "create",
+                        name: t.name,
+                        schedule: t.schedule,
+                        webhookPath: `/hooks/v1/tpl/${Date.now()}`,
+                        nodes: t.nodes,
+                      }),
+                    });
+                    const d = (await res.json()) as { workflow?: { id: string } };
+                    if (res.ok && d.workflow?.id) {
+                      const added: WorkflowPreset = {
+                        id: d.workflow.id,
+                        name: t.name,
+                        schedule: t.schedule,
+                        webhookPath: `/hooks/v1/tpl/${Date.now()}`,
+                        active: true,
+                        successRate: "Template",
+                        lastRun: "Not run yet",
+                        nodes: t.nodes,
+                      };
+                      setWorkflows((p) => [added, ...p]);
+                      setActiveId(added.id);
+                    }
+                  }}
+                >
+                  Use Template
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Human Approval Queue"
+            description="Require Workspace Admin sign-off before sensitive pipelines run."
+            actions={
+              activeWorkflow && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    const r = await fetch("/api/workflows/approvals", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ workflowName: activeWorkflow.name, note: "Requested execution approval" }),
+                    });
+                    const d = (await r.json()) as { approval?: (typeof approvals)[0] };
+                    if (r.ok && d.approval) setApprovals((p) => [d.approval!, ...p]);
+                  }}
+                >
+                  Request Approval
+                </Button>
+              )
+            }
+          />
+          <div className="divide-y divide-line-subtle text-xs">
+            {approvals.length === 0 ? (
+              <div className="p-5 text-ink-muted">No pending or completed workflow approvals.</div>
+            ) : (
+              approvals.map((app) => (
+                <div key={app.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <div>
+                    <div className="font-semibold text-ink">{app.workflowName}</div>
+                    <div className="text-ink-muted">Requested by {app.requestedBy}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <StatusBadge
+                      tone={app.status === "approved" ? "verified" : app.status === "rejected" ? "danger" : "warning"}
+                      label={app.status.toUpperCase()}
+                    />
+                    {app.status === "pending" && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={async () => {
+                            const r = await fetch("/api/workflows/approvals", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ id: app.id, decision: "approved" }),
+                            });
+                            if (r.ok) setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "approved" } : x)));
+                          }}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={async () => {
+                            const r = await fetch("/api/workflows/approvals", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ id: app.id, decision: "rejected" }),
+                            });
+                            if (r.ok) setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "rejected" } : x)));
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </Panel>
+      </div>
     </div>
   );
 }

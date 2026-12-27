@@ -17,7 +17,7 @@ import {
   TabStrip,
 } from "@/components/ui/Primitives";
 
-type ContextTab = "graph" | "corpus" | "ask";
+type ContextTab = "graph" | "corpus" | "ask" | "compare";
 
 interface GraphNode {
   id: string;
@@ -48,6 +48,16 @@ export function ContextWorkspace() {
     citations: string[];
     model: string;
     aiPowered: boolean;
+  } | null>(null);
+
+  const [docAId, setDocAId] = useState("");
+  const [docBId, setDocBId] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const [compareResult, setCompareResult] = useState<{
+    summary: string;
+    similarities: string[];
+    differences: string[];
+    contradictions: string[];
   } | null>(null);
 
   useEffect(() => {
@@ -216,6 +226,56 @@ export function ContextWorkspace() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith(".pdf") || lower.endsWith(".docx")) {
+      setIngesting(true);
+      setContextNotice(null);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/context/upload-binary", { method: "POST", body: fd });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          document?: {
+            id: string;
+            title: string;
+            kind: ContextDocument["kind"];
+            division: string;
+            tokenEstimate: number;
+            status: ContextDocument["status"];
+            summary: string;
+            content: string;
+            linkedNodes: string[];
+          };
+        };
+        if (!res.ok || !data.document) {
+          setContextNotice(data.error ?? "Failed to parse uploaded document.");
+        } else {
+          const d = data.document;
+          const entry: ContextDocument = {
+            id: d.id,
+            title: d.title,
+            kind: d.kind,
+            division: d.division,
+            tokens: d.tokenEstimate,
+            updatedAt: "Synced",
+            status: d.status,
+            summary: d.summary,
+            excerpt: d.content.slice(0, 260),
+            linkedNodes: d.linkedNodes,
+          };
+          setDocuments((prev) => [entry, ...prev]);
+          setSelectedDocId(entry.id);
+          setContextNotice(`Parsed & indexed "${d.title}" into ContextOS.`);
+        }
+      } finally {
+        setIngesting(false);
+        e.target.value = "";
+      }
+      return;
+    }
+
     const text = await file.text();
     const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
     const inferredKind: ContextDocument["kind"] =
@@ -320,9 +380,10 @@ export function ContextWorkspace() {
         value={tab}
         onChange={setTab}
         items={[
-          { id: "corpus", label: "Indexed Corpus & Upload", count: documents.length },
+          { id: "corpus", label: "Indexed Corpus & Upload (PDF/DOCX/Code)", count: documents.length },
           { id: "graph", label: "Live Document Graph", count: graphNodes.length },
-          { id: "ask", label: "Cross-Document Ask" },
+          { id: "ask", label: "Cross-Document Ask AI" },
+          { id: "compare", label: "Compare Docs" },
         ]}
       />
 
@@ -511,7 +572,7 @@ export function ContextWorkspace() {
                   <span>Choose File</span>
                   <input
                     type="file"
-                    accept=".txt,.md,.json,.ts,.tsx,.js,.sql,.csv,.yaml,.yml"
+                    accept=".pdf,.docx,.txt,.md,.json,.ts,.tsx,.js,.py,.java,.sql,.csv,.yaml,.yml"
                     onChange={handleFileUpload}
                     className="sr-only"
                   />
@@ -752,6 +813,101 @@ export function ContextWorkspace() {
                       </div>
                     </div>
                   ))
+                )}
+              </div>
+            )}
+          </div>
+        </Panel>
+      )}
+
+      {tab === "compare" && (
+        <Panel>
+          <PanelHeader
+            title="Compare Two Workspace Documents"
+            description="Identify differences, similarities, and specification contradictions via Gemini AI."
+          />
+          <div className="p-5 space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-12 items-end">
+              <div className="sm:col-span-5">
+                <label className="block font-medium text-ink mb-1">Document A</label>
+                <select
+                  value={docAId}
+                  onChange={(e) => setDocAId(e.target.value)}
+                  className="h-9 w-full rounded border border-line bg-canvas px-2.5 text-ink"
+                >
+                  <option value="">Select first document...</option>
+                  {documents.map((d) => (
+                    <option key={d.id} value={d.id}>{d.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-5">
+                <label className="block font-medium text-ink mb-1">Document B</label>
+                <select
+                  value={docBId}
+                  onChange={(e) => setDocBId(e.target.value)}
+                  className="h-9 w-full rounded border border-line bg-canvas px-2.5 text-ink"
+                >
+                  <option value="">Select second document...</option>
+                  {documents.map((d) => (
+                    <option key={d.id} value={d.id}>{d.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  loading={comparing}
+                  disabled={!docAId || !docBId}
+                  onClick={async () => {
+                    setComparing(true);
+                    try {
+                      const res = await fetch("/api/context/compare", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ docAId, docBId }),
+                      });
+                      const d = (await res.json()) as { comparison?: typeof compareResult };
+                      if (res.ok && d.comparison) setCompareResult(d.comparison);
+                    } finally {
+                      setComparing(false);
+                    }
+                  }}
+                  className="w-full"
+                >
+                  Compare
+                </Button>
+              </div>
+            </div>
+
+            {compareResult && (
+              <div className="rounded border border-line bg-subtle p-4 space-y-3">
+                <p className="text-sm text-ink">{compareResult.summary}</p>
+                {compareResult.similarities?.length > 0 && (
+                  <div>
+                    <div className="font-semibold text-[var(--status-verified)] mb-1">Similarities:</div>
+                    <ul className="list-disc pl-5 space-y-0.5 text-ink-secondary">
+                      {compareResult.similarities.map((s, i) => <li key={i}>{s}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {compareResult.differences?.length > 0 && (
+                  <div>
+                    <div className="font-semibold text-[var(--accent-text)] mb-1">Differences:</div>
+                    <ul className="list-disc pl-5 space-y-0.5 text-ink-secondary">
+                      {compareResult.differences.map((s, i) => <li key={i}>{s}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {compareResult.contradictions?.length > 0 && (
+                  <div>
+                    <div className="font-semibold text-[var(--status-danger)] mb-1">Contradictions:</div>
+                    <ul className="list-disc pl-5 space-y-0.5 text-ink-secondary">
+                      {compareResult.contradictions.map((s, i) => <li key={i}>{s}</li>)}
+                    </ul>
+                  </div>
                 )}
               </div>
             )}

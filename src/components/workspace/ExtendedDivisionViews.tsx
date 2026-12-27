@@ -1,14 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  FolderOpen,
-  Play,
-  Plus,
-  Trash,
-  UploadSimple,
-} from "@phosphor-icons/react";
+import { DownloadSimple, Sparkle, UploadSimple } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS, getDivisionById } from "@/lib/divisions";
 import { DivisionIcon } from "@/components/ui/DivisionIcon";
@@ -20,6 +14,14 @@ import {
 } from "@/components/ui/Primitives";
 import { SecurityAccessPanel } from "./SecurityAccessPanel";
 import { useWorkspace } from "./WorkspaceProvider";
+import { LearningWorkspace } from "./LearningWorkspace";
+import { PlatformExtensions, SecurityVaultView } from "./SecurityVaultView";
+import { CostOpsWorkspace } from "./CostOpsWorkspace";
+import {
+  BusinessWorkspace,
+  DigitalTwinWorkspace,
+  ResearchCreationWorkspace,
+} from "./BusinessResearchTwinViews";
 
 interface CsvCol {
   name: string;
@@ -46,67 +48,12 @@ interface AuditItem {
   createdAt: string;
 }
 
-interface GradeItem {
-  id: string;
-  subject: string;
-  credits: number;
-  points: number;
-}
-
-interface BusinessSignalItem {
-  id: string;
-  signal: string;
-  impact: string;
-  action: string;
-}
-
-interface ResearchNoteItem {
-  id: string;
-  title: string;
-  finding: string;
-  gap: string;
-}
-
 export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
   const division = getDivisionById(divisionId) ?? DIVISIONS[0];
   const { config } = useWorkspace();
   const { user } = useAuth();
 
-  // Digital Twin real impact lookup state
-  const [twinSymbol, setTwinSymbol] = useState("");
-  const [twinSearching, setTwinSearching] = useState(false);
-  const [twinMatches, setTwinMatches] = useState<
-    Array<{ path: string; lines: number; matched: boolean }>
-  >([]);
-  const [twinNotice, setTwinNotice] = useState<string | null>(null);
-
-  // Security live scan state (starts clean — zero dummy findings)
-  const [resolvedFindings, setResolvedFindings] = useState<string[]>([]);
-  const [secFindings, setSecFindings] = useState<
-    Array<{ id: string; severity: string; title: string; location: string }>
-  >([]);
-  const [secScanning, setSecScanning] = useState(false);
-  const [secNotice, setSecNotice] = useState<string | null>(null);
-
-  // Learning CGPA state (starts empty — real user subjects)
-  const [grades, setGrades] = useState<GradeItem[]>([]);
-  const [subName, setSubName] = useState("");
-  const [subCredits, setSubCredits] = useState(4);
-  const [subPoints, setSubPoints] = useState(9);
-
-  // Business tracker state (starts empty — real signals or CSV reports)
-  const [bizItems, setBizItems] = useState<BusinessSignalItem[]>([]);
-  const [bizSignal, setBizSignal] = useState("");
-  const [bizImpact, setBizImpact] = useState("");
-  const [bizAction, setBizAction] = useState("");
-
-  // Research tracker state (starts empty — real papers/notes)
-  const [researchItems, setResearchItems] = useState<ResearchNoteItem[]>([]);
-  const [paperTitle, setPaperTitle] = useState("");
-  const [paperFinding, setPaperFinding] = useState("");
-  const [paperGap, setPaperGap] = useState("");
-
-  // Real Data CSV analyzer state (starts clean empty)
+  // Data CSV state
   const [csvName, setCsvName] = useState("");
   const [csvText, setCsvText] = useState("");
   const [csvBaseline, setCsvBaseline] = useState("");
@@ -116,21 +63,24 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
   const [csvAnalyzing, setCsvAnalyzing] = useState(false);
 
-  // Real Operations probe state
-  const [probeUrl, setProbeUrl] = useState("/api/health");
-  const [probeLoading, setProbeLoading] = useState(false);
-  const [pingResult, setPingResult] = useState<string | null>(null);
+  const [cleanedCsv, setCleanedCsv] = useState<string | null>(null);
+  const [cleanedStats, setCleanedStats] = useState<string | null>(null);
+  const [dataQuestion, setDataQuestion] = useState("");
+  const [dataQueryLoading, setDataQueryLoading] = useState(false);
+  const [dataAiResult, setDataAiResult] = useState<{
+    answer: string;
+    highlights: string[];
+    prediction: string;
+  } | null>(null);
 
-  // Real Platform health + audit logs
-  const [healthInfo, setHealthInfo] = useState<HealthInfo | null>(null);
+  // Platform audit logs
   const [auditItems, setAuditItems] = useState<AuditItem[]>([]);
 
   useEffect(() => {
-    if (divisionId === "platform" || divisionId === "operations") {
+    if (divisionId === "platform") {
       fetch("/api/workspace", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { health?: HealthInfo; auditLogs?: AuditItem[] } | null) => {
-          if (data?.health) setHealthInfo(data.health);
           if (Array.isArray(data?.auditLogs)) setAuditItems(data.auditLogs);
         })
         .catch(() => {});
@@ -162,116 +112,6 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         .catch(() => {});
     }
   }, [divisionId]);
-
-  const cgpa = useMemo(() => {
-    const totalCredits = grades.reduce((s, g) => s + g.credits, 0);
-    const weighted = grades.reduce((s, g) => s + g.credits * g.points, 0);
-    return totalCredits ? (weighted / totalCredits).toFixed(2) : "0.00";
-  }, [grades]);
-
-  const runDigitalTwinCheck = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const target = twinSymbol.trim();
-    if (!target) return;
-    setTwinSearching(true);
-    setTwinNotice(null);
-
-    try {
-      const res = await fetch("/api/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directory: "src", persistToContext: false }),
-      });
-      const data = (await res.json()) as {
-        error?: string;
-        scan?: {
-          fileCount: number;
-          files: Array<{
-            path: string;
-            lines: number;
-            contentPreview: string;
-            imports: string[];
-          }>;
-        };
-      };
-      if (!res.ok) {
-        setTwinNotice(data.error || `Permission denied (${res.status}).`);
-        return;
-      }
-      if (data.scan) {
-        const needle = target.toLowerCase();
-        const hits = data.scan.files
-          .filter(
-            (f) =>
-              f.path.toLowerCase().includes(needle) ||
-              f.contentPreview.toLowerCase().includes(needle) ||
-              f.imports.some((imp) => imp.toLowerCase().includes(needle))
-          )
-          .map((f) => ({ path: f.path, lines: f.lines, matched: true }));
-        setTwinMatches(hits);
-        setTwinNotice(
-          hits.length > 0
-            ? `Found ${hits.length} real files in src/ referencing "${target}" across ${data.scan.fileCount} scanned files.`
-            : `Scanned ${data.scan.fileCount} files in src/ — 0 files matched "${target}".`
-        );
-      }
-    } finally {
-      setTwinSearching(false);
-    }
-  };
-
-  const toggleSecurityFinding = (id: string) => {
-    setResolvedFindings((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const runLiveSecurityScan = async () => {
-    setSecScanning(true);
-    setSecNotice(null);
-    try {
-      const res = await fetch("/api/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directory: "src", persistToContext: false }),
-      });
-      const data = (await res.json()) as {
-        error?: string;
-        scan?: {
-          fileCount: number;
-          secretFindings: Array<{
-            severity: string;
-            title: string;
-            location: string;
-          }>;
-        };
-      };
-      if (!res.ok) {
-        setSecNotice(data.error || `Permission denied (${res.status}).`);
-        return;
-      }
-      if (data.scan) {
-        if (data.scan.secretFindings.length === 0) {
-          setSecFindings([]);
-          setSecNotice(
-            `Scanned ${data.scan.fileCount} source files in src/ — 0 exposed secrets or private keys detected.`
-          );
-        } else {
-          setSecFindings(
-            data.scan.secretFindings.map((f, i) => ({
-              id: `live-sec-${i}`,
-              ...f,
-            }))
-          );
-          setSecNotice(
-            `Scanned ${data.scan.fileCount} files in src/ and found ${data.scan.secretFindings.length} pattern matches.`
-          );
-        }
-      }
-    } finally {
-      setSecScanning(false);
-    }
-  };
 
   const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -333,33 +173,47 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
     }
   };
 
-  const runEndpointProbe = async (e: React.FormEvent) => {
+  const runCsvClean = async () => {
+    if (!csvText.trim()) {
+      setCsvNotice("Paste or upload CSV data first before cleaning.");
+      return;
+    }
+    const res = await fetch("/api/data/csv/clean", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ csvText }),
+    });
+    const d = (await res.json()) as {
+      cleanedCsv?: string;
+      originalRows?: number;
+      cleanedRows?: number;
+      removedDuplicates?: number;
+      error?: string;
+    };
+    if (res.ok && d.cleanedCsv) {
+      setCleanedCsv(d.cleanedCsv);
+      setCleanedStats(
+        `Cleaned ${d.originalRows} -> ${d.cleanedRows} rows (removed ${d.removedDuplicates} duplicate rows, trimmed whitespace & null markers).`
+      );
+    } else {
+      setCsvNotice(d.error ?? "Unable to clean CSV.");
+    }
+  };
+
+  const runDataNlQuery = async (e: React.FormEvent) => {
     e.preventDefault();
-    setProbeLoading(true);
-    setPingResult(null);
+    if (!dataQuestion.trim()) return;
+    setDataQueryLoading(true);
     try {
-      const res = await fetch("/api/operations/probe", {
+      const res = await fetch("/api/data/csv/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: probeUrl }),
+        body: JSON.stringify({ question: dataQuestion.trim(), csvText }),
       });
-      const data = (await res.json()) as {
-        target?: string;
-        ok?: boolean;
-        status?: number;
-        latencyMs?: number;
-        detail?: string;
-        error?: string;
-      };
-      if (data.error) {
-        setPingResult(`Probe rejected: ${data.error}`);
-      } else {
-        setPingResult(
-          `${data.target} -> Status ${data.status} (${data.latencyMs}ms) · ${data.detail}`
-        );
-      }
+      const d = (await res.json()) as { result?: typeof dataAiResult };
+      if (res.ok && d.result) setDataAiResult(d.result);
     } finally {
-      setProbeLoading(false);
+      setDataQueryLoading(false);
     }
   };
 
@@ -382,344 +236,21 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         <StatusBadge tone="info" label={division.accentTag} />
       </div>
 
-      {/* Digital Twin — Live Dependency Impact Lookup */}
-      {divisionId === "twin" && (
-        <Panel>
-          <PanelHeader
-            title="Live Codebase Symbol &amp; Impact Tracer"
-            description="Search a table name, API route, or symbol across real files in src/ before modifying it."
-          />
-          <div className="p-5 space-y-4 text-xs">
-            <form onSubmit={runDigitalTwinCheck} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={twinSymbol}
-                onChange={(e) => setTwinSymbol(e.target.value)}
-                placeholder="Enter symbol, table, or route (e.g. authSessions, /api/verify, schema)..."
-                aria-label="Symbol or route to trace"
-                className="h-9 flex-1 rounded-md border border-line bg-canvas px-3 font-mono text-xs text-ink"
-              />
-              <Button type="submit" variant="primary" size="md" loading={twinSearching}>
-                <FolderOpen size={14} aria-hidden="true" />
-                <span>Trace Real Impact</span>
-              </Button>
-            </form>
-            {twinNotice && <div className="text-ink-muted">{twinNotice}</div>}
-            {twinMatches.length > 0 && (
-              <div className="divide-y divide-line-subtle rounded-md border border-line">
-                {twinMatches.map((m) => (
-                  <div
-                    key={m.path}
-                    className="flex items-center justify-between px-4 py-2.5 font-mono"
-                  >
-                    <span className="text-ink">{m.path}</span>
-                    <span className="text-ink-muted">{m.lines} lines</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Panel>
-      )}
+      {divisionId === "twin" && <DigitalTwinWorkspace />}
+      {divisionId === "security" && <SecurityVaultView />}
+      {divisionId === "learning" && <LearningWorkspace />}
+      {divisionId === "business" && <BusinessWorkspace />}
+      {divisionId === "research" && <ResearchCreationWorkspace />}
+      {divisionId === "operations" && <CostOpsWorkspace />}
 
-      {/* Security with Real Workspace Secret Scanner */}
-      {divisionId === "security" && (
-        <Panel>
-          <PanelHeader
-            title="Secret Scanning, Permission Audit &amp; Access Controls"
-            description="Scan real workspace files in src/ for exposed tokens, inline DB passwords, or private keys."
-            actions={
-              <Button
-                size="sm"
-                variant="primary"
-                loading={secScanning}
-                onClick={runLiveSecurityScan}
-              >
-                <FolderOpen size={14} aria-hidden="true" />
-                <span>Scan Real src/ Files</span>
-              </Button>
-            }
-          />
-          {secNotice && (
-            <div className="border-b border-line-subtle bg-subtle px-5 py-2.5 text-xs text-ink-secondary">
-              {secNotice}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-canvas px-5 py-2.5 text-xs">
-            <span className="text-ink-secondary">
-              Manage 2FA Authenticator, Email OTP, SAML 2.0 SSO, and Role permissions.
-            </span>
-            <Link
-              href="/workspace/platform#access-control"
-              className="font-medium text-[var(--accent-text)] hover:underline"
-            >
-              Open Security &amp; Access Controls
-            </Link>
-          </div>
-          <div className="divide-y divide-line-subtle">
-            {secFindings.length === 0 ? (
-              <div className="px-5 py-8 text-center text-xs text-ink-muted">
-                {secNotice
-                  ? "No exposed credentials or private keys found in scanned files."
-                  : "Click Scan Real src/ Files above to run a real credential scan across your source tree."}
-              </div>
-            ) : (
-              secFindings.map((finding) => {
-                const resolved = resolvedFindings.includes(finding.id);
-                return (
-                  <div
-                    key={finding.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <StatusBadge
-                          tone={
-                            resolved
-                              ? "verified"
-                              : finding.severity === "High"
-                              ? "danger"
-                              : "warning"
-                          }
-                          label={resolved ? "Mitigated" : finding.severity}
-                        />
-                        <span className="text-sm font-medium text-ink">
-                          {finding.title}
-                        </span>
-                      </div>
-                      <div className="font-mono text-xs text-ink-muted">
-                        {finding.location}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => toggleSecurityFinding(finding.id)}
-                    >
-                      {resolved ? "Reopen" : "Mark Mitigated"}
-                    </Button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </Panel>
-      )}
-
-      {/* Learning — Real Subject & CGPA Calculator */}
-      {divisionId === "learning" && (
-        <Panel>
-          <PanelHeader
-            title="CGPA Calculator &amp; Coursework Tracker"
-            description="Add your real subjects, credit hours, and grade points to compute weighted CGPA."
-            actions={
-              <StatusBadge tone="verified" label={`Computed CGPA: ${cgpa}`} />
-            }
-          />
-          <div className="p-5 space-y-4 text-xs">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!subName.trim()) return;
-                setGrades((prev) => [
-                  ...prev,
-                  {
-                    id: `sub-${Date.now()}`,
-                    subject: subName.trim(),
-                    credits: subCredits,
-                    points: subPoints,
-                  },
-                ]);
-                setSubName("");
-              }}
-              className="grid gap-2.5 sm:grid-cols-12 items-end"
-            >
-              <div className="sm:col-span-5">
-                <label className="block font-medium text-ink mb-1">Subject</label>
-                <input
-                  type="text"
-                  required
-                  value={subName}
-                  onChange={(e) => setSubName(e.target.value)}
-                  placeholder="Enter course name..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-ink mb-1">Credits</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={8}
-                  value={subCredits}
-                  onChange={(e) => setSubCredits(Number(e.target.value) || 1)}
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-2.5 font-mono text-ink"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block font-medium text-ink mb-1">Grade Pts</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={10}
-                  step={0.1}
-                  value={subPoints}
-                  onChange={(e) => setSubPoints(Number(e.target.value) || 0)}
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-2.5 font-mono text-ink"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <Button type="submit" variant="primary" size="md" className="w-full">
-                  <Plus size={14} aria-hidden="true" />
-                  <span>Add Subject</span>
-                </Button>
-              </div>
-            </form>
-
-            {grades.length === 0 ? (
-              <div className="rounded border border-dashed border-line p-6 text-center text-ink-muted">
-                No subjects entered yet. Add your real courses above to calculate CGPA.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {grades.map((g) => (
-                  <div
-                    key={g.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-canvas px-4 py-2.5"
-                  >
-                    <span className="font-medium text-ink">{g.subject}</span>
-                    <div className="flex items-center gap-4 font-mono">
-                      <span className="text-ink-muted">{g.credits} credits</span>
-                      <span className="text-ink">{g.points} pts</span>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        aria-label={`Remove ${g.subject}`}
-                        onClick={() =>
-                          setGrades((prev) => prev.filter((item) => item.id !== g.id))
-                        }
-                      >
-                        <Trash size={13} aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Panel>
-      )}
-
-      {/* Business — Real Operations & Cost Tracker */}
-      {divisionId === "business" && (
-        <Panel>
-          <PanelHeader
-            title="Operational Bottleneck &amp; Cost Signal Tracker"
-            description="Log verified process bottlenecks, cost leaks, and action items (or inspect billing CSVs in Data Intelligence)."
-          />
-          <div className="p-5 space-y-4 text-xs">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!bizSignal.trim() || !bizImpact.trim()) return;
-                setBizItems((prev) => [
-                  {
-                    id: `biz-${Date.now()}`,
-                    signal: bizSignal.trim(),
-                    impact: bizImpact.trim(),
-                    action: bizAction.trim() || "Review required",
-                  },
-                  ...prev,
-                ]);
-                setBizSignal("");
-                setBizImpact("");
-                setBizAction("");
-              }}
-              className="grid gap-2.5 sm:grid-cols-12 items-end"
-            >
-              <div className="sm:col-span-4">
-                <label className="block font-medium text-ink mb-1">Process Signal</label>
-                <input
-                  type="text"
-                  required
-                  value={bizSignal}
-                  onChange={(e) => setBizSignal(e.target.value)}
-                  placeholder="Enter measured bottleneck..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block font-medium text-ink mb-1">Measured Impact</label>
-                <input
-                  type="text"
-                  required
-                  value={bizImpact}
-                  onChange={(e) => setBizImpact(e.target.value)}
-                  placeholder="e.g. $500/mo or 3 hrs/wk"
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block font-medium text-ink mb-1">Recommended Fix</label>
-                <input
-                  type="text"
-                  value={bizAction}
-                  onChange={(e) => setBizAction(e.target.value)}
-                  placeholder="Automate step..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Button type="submit" variant="primary" size="md" className="w-full">
-                  <Plus size={14} aria-hidden="true" />
-                  <span>Log Item</span>
-                </Button>
-              </div>
-            </form>
-
-            {bizItems.length === 0 ? (
-              <div className="rounded border border-dashed border-line p-6 text-center text-ink-muted">
-                No business bottleneck records logged yet. Add real items above or analyze CSV exports in Data Intelligence.
-              </div>
-            ) : (
-              <div className="divide-y divide-line-subtle rounded-md border border-line">
-                {bizItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-                  >
-                    <div>
-                      <div className="font-semibold text-ink">{item.signal}</div>
-                      <div className="text-ink-secondary">{item.action}</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge tone="warning" label={item.impact} />
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() =>
-                          setBizItems((prev) => prev.filter((x) => x.id !== item.id))
-                        }
-                      >
-                        <Trash size={13} aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Panel>
-      )}
-
-      {/* Data Intelligence with Real CSV Analyzer */}
+      {/* Data Intelligence — CSV Quality, Deduplicator, Visual Chart & Natural Language Query */}
       {divisionId === "data" && (
         <div className="space-y-5">
           <Panel padded>
             <form onSubmit={runCsvAnalysis} className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-ink">
-                  Upload or Paste Real CSV Data
+                  Upload, Analyze &amp; Clean Real CSV Datasets
                 </h2>
                 <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-hover cursor-pointer">
                   <UploadSimple size={14} aria-hidden="true" />
@@ -772,18 +303,81 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {csvNotice ? (
-                  <span className="text-xs text-ink-muted">{csvNotice}</span>
-                ) : (
-                  <span className="text-xs text-ink-muted">
-                    Computes real null %, duplicates, inferred types, and schema drift.
-                  </span>
-                )}
-                <Button type="submit" variant="primary" size="sm" loading={csvAnalyzing}>
-                  Analyze CSV
-                </Button>
+                <span className="text-xs text-ink-muted">
+                  {csvNotice ?? "Computes null %, duplicates, inferred types, schema drift, and cleans duplicates."}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={runCsvClean}>
+                    Clean &amp; Deduplicate
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm" loading={csvAnalyzing}>
+                    Analyze CSV
+                  </Button>
+                </div>
               </div>
             </form>
+          </Panel>
+
+          {cleanedCsv && (
+            <Panel padded className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-ink">{cleanedStats}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const blob = new Blob([cleanedCsv], { type: "text/csv" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `cleaned-${csvName || "dataset.csv"}`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <DownloadSimple size={14} aria-hidden="true" />
+                  <span>Download Cleaned CSV</span>
+                </Button>
+              </div>
+              <pre className="max-h-40 overflow-auto rounded border border-line bg-canvas p-3 font-mono text-[11px] text-ink">
+                {cleanedCsv}
+              </pre>
+            </Panel>
+          )}
+
+          <Panel>
+            <PanelHeader
+              title="Natural Language Data Query &amp; Predictive Insights"
+              description="Ask analytical questions across your uploaded CSV or workspace datasets."
+            />
+            <div className="p-5 space-y-3 text-xs">
+              <form onSubmit={runDataNlQuery} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={dataQuestion}
+                  onChange={(e) => setDataQuestion(e.target.value)}
+                  placeholder="e.g. Highlight anomalies, null spikes, or projected growth trend in this CSV..."
+                  className="h-9 flex-1 rounded border border-line bg-canvas px-3 text-ink"
+                />
+                <Button type="submit" variant="primary" size="md" loading={dataQueryLoading}>
+                  <Sparkle size={14} aria-hidden="true" />
+                  <span>Ask Data AI</span>
+                </Button>
+              </form>
+              {dataAiResult && (
+                <div className="rounded border border-line bg-subtle p-4 space-y-2">
+                  <p className="text-sm text-ink">{dataAiResult.answer}</p>
+                  {dataAiResult.highlights?.length > 0 && (
+                    <ul className="list-disc pl-5 text-ink-secondary">
+                      {dataAiResult.highlights.map((h, i) => <li key={i}>{h}</li>)}
+                    </ul>
+                  )}
+                  <div className="font-mono text-[11px] text-[var(--accent-text)]">
+                    Trend Prediction: {dataAiResult.prediction}
+                  </div>
+                </div>
+              )}
+            </div>
           </Panel>
 
           <Panel>
@@ -801,268 +395,116 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
                 No CSV dataset analyzed yet. Upload or paste real CSV content above to inspect column types, null rate, and duplicates.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-line bg-subtle text-ink-muted">
-                    <tr>
-                      <th className="px-5 py-2.5 font-medium">Column</th>
-                      <th className="px-4 py-2.5 font-medium">Inferred Type</th>
-                      <th className="px-4 py-2.5 font-medium">Null Rate</th>
-                      <th className="px-4 py-2.5 font-medium">Duplicates</th>
-                      <th className="px-5 py-2.5 font-medium">Quality</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line-subtle">
-                    {csvCols.map((col) => (
-                      <tr key={col.name}>
-                        <td className="px-5 py-3 font-mono text-ink">{col.name}</td>
-                        <td className="px-4 py-3 font-mono text-ink-muted">
-                          {col.inferredType}
-                        </td>
-                        <td className="px-4 py-3 font-mono tabular-nums">
-                          {col.nullRate}%
-                        </td>
-                        <td className="px-4 py-3 font-mono tabular-nums">
-                          {col.duplicateCount}
-                        </td>
-                        <td className="px-5 py-3">
-                          <StatusBadge
-                            tone={
-                              col.quality === "Clean"
-                                ? "verified"
-                                : col.quality === "Schema Drift"
-                                ? "danger"
-                                : "warning"
-                            }
-                            label={col.quality}
-                          />
-                        </td>
+              <div className="space-y-4">
+                {/* Visual Null Rate Bars */}
+                <div className="px-5 pt-4 space-y-2 text-xs">
+                  <div className="font-semibold text-ink">Visual Column Completeness</div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {csvCols.map((col) => {
+                      const fillPct = Math.max(0, Math.min(100, 100 - col.nullRate));
+                      return (
+                        <div key={col.name} className="space-y-1">
+                          <div className="flex justify-between font-mono text-[11px]">
+                            <span className="text-ink">{col.name}</span>
+                            <span className="text-ink-muted">{fillPct.toFixed(1)}% valid</span>
+                          </div>
+                          <div className="h-2 w-full rounded bg-subtle overflow-hidden">
+                            <div
+                              className="h-full bg-[var(--accent-primary)]"
+                              style={{ width: `${fillPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-line bg-subtle text-ink-muted">
+                      <tr>
+                        <th className="px-5 py-2.5 font-medium">Column</th>
+                        <th className="px-4 py-2.5 font-medium">Inferred Type</th>
+                        <th className="px-4 py-2.5 font-medium">Null Rate</th>
+                        <th className="px-4 py-2.5 font-medium">Duplicates</th>
+                        <th className="px-5 py-2.5 font-medium">Quality</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-line-subtle">
+                      {csvCols.map((col) => (
+                        <tr key={col.name}>
+                          <td className="px-5 py-3 font-mono text-ink">{col.name}</td>
+                          <td className="px-4 py-3 font-mono text-ink-muted">{col.inferredType}</td>
+                          <td className="px-4 py-3 font-mono tabular-nums">{col.nullRate}%</td>
+                          <td className="px-4 py-3 font-mono tabular-nums">{col.duplicateCount}</td>
+                          <td className="px-5 py-3">
+                            <StatusBadge
+                              tone={
+                                col.quality === "Clean"
+                                  ? "verified"
+                                  : col.quality === "Schema Drift"
+                                  ? "danger"
+                                  : "warning"
+                              }
+                              label={col.quality}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </Panel>
         </div>
       )}
 
-      {/* Research — Real Literature & Gap Matrix */}
-      {divisionId === "research" && (
-        <Panel>
-          <PanelHeader
-            title="Literature Comparison &amp; Research Gap Matrix"
-            description="Record real papers, synthesis findings, and open research gaps."
-          />
-          <div className="p-5 space-y-4 text-xs">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!paperTitle.trim() || !paperFinding.trim()) return;
-                setResearchItems((prev) => [
-                  {
-                    id: `res-${Date.now()}`,
-                    title: paperTitle.trim(),
-                    finding: paperFinding.trim(),
-                    gap: paperGap.trim() || "None logged",
-                  },
-                  ...prev,
-                ]);
-                setPaperTitle("");
-                setPaperFinding("");
-                setPaperGap("");
-              }}
-              className="grid gap-2.5 sm:grid-cols-12 items-end"
-            >
-              <div className="sm:col-span-4">
-                <label className="block font-medium text-ink mb-1">Paper / Source Title</label>
-                <input
-                  type="text"
-                  required
-                  value={paperTitle}
-                  onChange={(e) => setPaperTitle(e.target.value)}
-                  placeholder="Enter paper citation..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block font-medium text-ink mb-1">Key Finding</label>
-                <input
-                  type="text"
-                  required
-                  value={paperFinding}
-                  onChange={(e) => setPaperFinding(e.target.value)}
-                  placeholder="Main empirical result..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block font-medium text-ink mb-1">Identified Gap</label>
-                <input
-                  type="text"
-                  value={paperGap}
-                  onChange={(e) => setPaperGap(e.target.value)}
-                  placeholder="Open limitation..."
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 text-ink"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <Button type="submit" variant="primary" size="md" className="w-full">
-                  <Plus size={14} aria-hidden="true" />
-                  <span>Add Note</span>
-                </Button>
-              </div>
-            </form>
-
-            {researchItems.length === 0 ? (
-              <div className="rounded border border-dashed border-line p-6 text-center text-ink-muted">
-                No literature notes added yet. Add papers and gaps above.
-              </div>
-            ) : (
-              <div className="divide-y divide-line-subtle rounded-md border border-line">
-                {researchItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-start justify-between gap-2 px-4 py-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="text-sm font-semibold text-ink">{item.title}</div>
-                      <p className="text-ink-secondary">
-                        <strong className="text-ink">Key Finding:</strong> {item.finding}
-                      </p>
-                      <p className="text-[var(--status-warning)]">
-                        <strong>Identified Gap:</strong> {item.gap}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() =>
-                        setResearchItems((prev) => prev.filter((x) => x.id !== item.id))
-                      }
-                    >
-                      <Trash size={13} aria-hidden="true" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Panel>
-      )}
-
-      {/* Operations with Real HTTP & Connector Health Probe */}
-      {divisionId === "operations" && (
-        <Panel>
-          <PanelHeader
-            title="Live Endpoint &amp; Connector Health Probe"
-            description="Measures live endpoint response latency and runtime availability for your workspace services."
-          />
-          <div className="p-5 space-y-4">
-            <form onSubmit={runEndpointProbe} className="flex flex-col sm:flex-row gap-2.5">
-              <label htmlFor="probe-url" className="sr-only">
-                Endpoint URL or /api/health
-              </label>
-              <input
-                id="probe-url"
-                type="text"
-                value={probeUrl}
-                onChange={(e) => setProbeUrl(e.target.value)}
-                placeholder="/api/health or https://..."
-                className="h-9 flex-1 rounded-md border border-line bg-canvas px-3 font-mono text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-              />
-              <Button size="md" variant="primary" type="submit" loading={probeLoading}>
-                <Play size={13} weight="fill" aria-hidden="true" />
-                <span>Run Real Probe</span>
-              </Button>
-            </form>
-
-            {pingResult && (
-              <div className="rounded-md border border-line bg-subtle px-4 py-3 font-mono text-xs text-ink">
-                {pingResult}
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-3 text-xs">
-              <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">Workspace Service</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                  {healthInfo
-                    ? healthInfo.connected
-                      ? "Operational"
-                      : "Initializing"
-                    : "Checking..."}
-                </div>
-              </div>
-              <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">Document Vault</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                  {healthInfo?.supabaseStorageConfigured ? "Cloud Vault Active" : "Standard"}
-                </div>
-              </div>
-              <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">Verification Engine</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                  {healthInfo?.aiConfigured ? "AI Enhanced" : "Deterministic Mode"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </Panel>
-      )}
-
-      {/* Platform — Enterprise Auth/RBAC/SAML + Workspace Profile & Audit Trail */}
+      {/* Platform — Enterprise Auth/RBAC/SAML + Projects, Profile, API Keys, Backup & Audit */}
       {divisionId === "platform" && (
         <div className="space-y-5">
           <div id="access-control" className="min-w-0">
             <SecurityAccessPanel />
           </div>
 
+          <PlatformExtensions />
+
           <Panel>
             <PanelHeader
               title="Workspace Profile &amp; Connected Sources"
               description="Active organization workspace details and attached knowledge sources."
-              actions={
-                <StatusBadge
-                  tone="verified"
-                  label="Isolated Workspace"
-                />
-              }
+              actions={<StatusBadge tone="verified" label="Isolated Workspace" />}
             />
-            <div className="p-5 space-y-4 text-xs">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-md border border-line bg-canvas p-4 space-y-2">
-                  <div className="font-semibold text-ink text-sm">
-                    Active Workspace
-                  </div>
-                  <div className="text-ink-secondary">
-                    {config.workspaceName} ({config.organization})
-                  </div>
-                  <div className="font-mono text-ink-muted">
-                    Operator: {user?.name ?? config.userName} ·{" "}
-                    {user?.role ?? config.role}
-                  </div>
+            <div className="p-5 grid gap-4 sm:grid-cols-2 text-xs">
+              <div className="rounded-md border border-line bg-canvas p-4 space-y-2">
+                <div className="font-semibold text-ink text-sm">Active Workspace</div>
+                <div className="text-ink-secondary">
+                  {config.workspaceName} ({config.organization})
                 </div>
-                <div className="rounded-md border border-line bg-canvas p-4 space-y-2">
-                  <div className="font-semibold text-ink text-sm">
-                    Connected Sources ({config.connectedSources.length})
-                  </div>
-                  {config.connectedSources.length === 0 ? (
-                    <div className="text-ink-muted">
-                      No sources attached yet. Configure sources in{" "}
-                      <Link href="/onboarding" className="text-[var(--accent-text)] underline">
-                        Workspace Setup
-                      </Link>
-                      .
-                    </div>
-                  ) : (
-                    <ul className="space-y-1 font-mono text-[11px] text-ink-secondary">
-                      {config.connectedSources.map((src) => (
-                        <li key={src}>{src}</li>
-                      ))}
-                    </ul>
-                  )}
+                <div className="font-mono text-ink-muted">
+                  Operator: {user?.name ?? config.userName} · {user?.role ?? config.role}
                 </div>
+              </div>
+              <div className="rounded-md border border-line bg-canvas p-4 space-y-2">
+                <div className="font-semibold text-ink text-sm">
+                  Connected Sources ({config.connectedSources.length})
+                </div>
+                {config.connectedSources.length === 0 ? (
+                  <div className="text-ink-muted">
+                    No sources attached yet. Configure sources in{" "}
+                    <Link href="/onboarding" className="text-[var(--accent-text)] underline">
+                      Workspace Setup
+                    </Link>
+                    .
+                  </div>
+                ) : (
+                  <ul className="space-y-1 font-mono text-[11px] text-ink-secondary">
+                    {config.connectedSources.map((src) => (
+                      <li key={src}>{src}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
           </Panel>
@@ -1075,7 +517,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
             <div className="divide-y divide-line-subtle">
               {auditItems.length === 0 ? (
                 <div className="px-5 py-6 text-xs text-ink-muted">
-                  No workspace audit events recorded yet. Activity appears automatically as your team runs workflows, uploads documents, or updates settings.
+                  No workspace audit events recorded yet.
                 </div>
               ) : (
                 auditItems.map((item) => (
@@ -1100,10 +542,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
 
       {/* Full Capability Matrix */}
       <Panel>
-        <PanelHeader
-          title="Division Capabilities"
-          description={division.exampleUse}
-        />
+        <PanelHeader title="Division Capabilities" description={division.exampleUse} />
         <div className="p-5 flex flex-wrap gap-2">
           {division.capabilities.map((cap) => (
             <span
