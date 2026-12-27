@@ -118,7 +118,12 @@ public class PlatformOpsController {
             s.setWorkspaceId(wsId);
             return s;
         });
-        List<AiUsageLogEntity> recent = usageRepo.findTop50ByWorkspaceIdOrderByCreatedAtDesc(wsId);
+        List<AiUsageLogEntity> allRecent = usageRepo.findTop50ByWorkspaceIdOrderByCreatedAtDesc(wsId);
+        List<AiUsageLogEntity> recent = "admin".equals(session.role())
+                ? allRecent
+                : allRecent.stream()
+                        .filter(l -> session.email().equalsIgnoreCase(l.getActor()))
+                        .toList();
         List<BackgroundJobEntity> jobs = jobRepo.findTop30ByWorkspaceIdOrderByCreatedAtDesc(wsId);
         return Map.of(
                 "monthlyTokensUsed", monthTokens,

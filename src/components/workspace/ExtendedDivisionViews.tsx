@@ -52,6 +52,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
   const division = getDivisionById(divisionId) ?? DIVISIONS[0];
   const { config } = useWorkspace();
   const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
 
   // Data CSV state
   const [csvName, setCsvName] = useState("");
@@ -77,7 +78,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
   const [auditItems, setAuditItems] = useState<AuditItem[]>([]);
 
   useEffect(() => {
-    if (divisionId === "platform") {
+    if (divisionId === "platform" && isAdmin) {
       fetch("/api/workspace", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((data: { health?: HealthInfo; auditLogs?: AuditItem[] } | null) => {
@@ -111,7 +112,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         )
         .catch(() => {});
     }
-  }, [divisionId]);
+  }, [divisionId, isAdmin]);
 
   const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -492,11 +493,17 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
                 </div>
                 {config.connectedSources.length === 0 ? (
                   <div className="text-ink-muted">
-                    No sources attached yet. Configure sources in{" "}
-                    <Link href="/onboarding" className="text-[var(--accent-text)] underline">
-                      Workspace Setup
-                    </Link>
-                    .
+                    {isAdmin ? (
+                      <>
+                        No sources attached yet. Configure sources in{" "}
+                        <Link href="/onboarding" className="text-[var(--accent-text)] underline">
+                          Workspace Setup
+                        </Link>
+                        .
+                      </>
+                    ) : (
+                      "No sources attached yet. Workspace configuration is managed by Admins."
+                    )}
                   </div>
                 ) : (
                   <ul className="space-y-1 font-mono text-[11px] text-ink-secondary">
@@ -509,34 +516,36 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
             </div>
           </Panel>
 
-          <Panel>
-            <PanelHeader
-              title="Workspace Activity &amp; Audit Log"
-              description="Recent actions across your workspace documents, verifications, security changes, and workflows."
-            />
-            <div className="divide-y divide-line-subtle">
-              {auditItems.length === 0 ? (
-                <div className="px-5 py-6 text-xs text-ink-muted">
-                  No workspace audit events recorded yet.
-                </div>
-              ) : (
-                auditItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-ink">{item.division}:</span>{" "}
-                      <span className="text-ink-secondary">{item.action}</span>
-                    </div>
-                    <span className="font-mono text-ink-muted">
-                      {item.actor} · {new Date(item.createdAt).toLocaleString()}
-                    </span>
+          {isAdmin && (
+            <Panel>
+              <PanelHeader
+                title="Workspace Activity &amp; Audit Log"
+                description="Admin-only security, authentication, verification, and operational audit trail."
+              />
+              <div className="divide-y divide-line-subtle">
+                {auditItems.length === 0 ? (
+                  <div className="px-5 py-6 text-xs text-ink-muted">
+                    No workspace audit events recorded yet.
                   </div>
-                ))
-              )}
-            </div>
-          </Panel>
+                ) : (
+                  auditItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs"
+                    >
+                      <div>
+                        <span className="font-semibold text-ink">{item.division}:</span>{" "}
+                        <span className="text-ink-secondary">{item.action}</span>
+                      </div>
+                      <span className="font-mono text-ink-muted">
+                        {item.actor} · {new Date(item.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </Panel>
+          )}
         </div>
       )}
 

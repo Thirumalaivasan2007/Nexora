@@ -46,7 +46,9 @@ public class WorkspaceController {
         }
 
         WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
-        List<AuditLogEntity> logs = workspaceService.getRecentAudits(ws.getId(), 12);
+        List<AuditLogEntity> logs = "admin".equals(session.role())
+                ? workspaceService.getRecentAudits(ws.getId(), 20)
+                : List.of();
         return Map.of(
                 "persisted", true,
                 "health", health.toMap(),
@@ -57,7 +59,7 @@ public class WorkspaceController {
 
     @PostMapping
     public Map<String, Object> updateWorkspace(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
         String name = str(body.get("name"));
         String organization = str(body.get("organization"));
         String operatorName = str(body.get("operatorName"));
