@@ -541,13 +541,18 @@ export function FlowPilotWorkspace() {
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
+                    setNotice(null);
                     const r = await fetch("/api/workflows/approvals", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({ workflowName: activeWorkflow.name, note: "Requested execution approval" }),
                     });
-                    const d = (await r.json()) as { approval?: (typeof approvals)[0] };
-                    if (r.ok && d.approval) setApprovals((p) => [d.approval!, ...p]);
+                    const d = (await r.json().catch(() => ({}))) as { approval?: (typeof approvals)[0]; error?: string };
+                    if (r.ok && d.approval) {
+                      setApprovals((p) => [d.approval!, ...p]);
+                    } else {
+                      setNotice(d.error ?? "Unable to request approval.");
+                    }
                   }}
                 >
                   Request Approval
@@ -576,12 +581,18 @@ export function FlowPilotWorkspace() {
                           size="sm"
                           variant="primary"
                           onClick={async () => {
+                            setNotice(null);
                             const r = await fetch("/api/workflows/approvals", {
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({ id: app.id, decision: "approved" }),
                             });
-                            if (r.ok) setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "approved" } : x)));
+                            if (r.ok) {
+                              setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "approved" } : x)));
+                            } else {
+                              const d = (await r.json().catch(() => ({}))) as { error?: string };
+                              setNotice(d.error ?? "Approval requires Admin or Developer role.");
+                            }
                           }}
                         >
                           Approve
@@ -590,12 +601,18 @@ export function FlowPilotWorkspace() {
                           size="sm"
                           variant="ghost"
                           onClick={async () => {
+                            setNotice(null);
                             const r = await fetch("/api/workflows/approvals", {
                               method: "PATCH",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify({ id: app.id, decision: "rejected" }),
                             });
-                            if (r.ok) setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "rejected" } : x)));
+                            if (r.ok) {
+                              setApprovals((p) => p.map((x) => (x.id === app.id ? { ...x, status: "rejected" } : x)));
+                            } else {
+                              const d = (await r.json().catch(() => ({}))) as { error?: string };
+                              setNotice(d.error ?? "Rejection requires Admin or Developer role.");
+                            }
                           }}
                         >
                           Reject

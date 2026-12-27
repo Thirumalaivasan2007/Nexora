@@ -38,6 +38,8 @@ export default function OnboardingPage() {
     config.activeDivisions
   );
   const [nameError, setNameError] = useState("");
+  const [launchLoading, setLaunchLoading] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
 
   const toggleSource = (src: string) => {
     setSources((prev) =>
@@ -90,8 +92,10 @@ export default function OnboardingPage() {
       onboarded: true,
     });
 
+    setLaunchError(null);
+    setLaunchLoading(true);
     try {
-      await fetch("/api/workspace", {
+      const res = await fetch("/api/workspace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -103,11 +107,17 @@ export default function OnboardingPage() {
           activeDivisions: selectedDivisions,
         }),
       });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setLaunchError(data.error ?? "Unable to save workspace configuration.");
+        return;
+      }
+      router.push("/workspace");
     } catch {
-      // Continues cleanly with local config if cloud DB URL isn't configured yet
+      setLaunchError("Network error while saving workspace configuration.");
+    } finally {
+      setLaunchLoading(false);
     }
-
-    router.push("/workspace");
   };
 
   return (
@@ -139,7 +149,7 @@ export default function OnboardingPage() {
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary">
             Set up workspace identity, attach initial context sources, and choose
-            active divisions. Settings persist locally in this browser.
+            active divisions. Settings sync directly to your workspace.
           </p>
         </div>
 
@@ -436,13 +446,19 @@ export default function OnboardingPage() {
               </Link>
             )}
 
+            {launchError && (
+              <div role="alert" className="rounded-md border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3.5 py-2 text-xs text-[var(--status-danger)]">
+                {launchError}
+              </div>
+            )}
+
             {step < 3 ? (
               <Button variant="primary" onClick={handleNext}>
                 <span>Continue</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </Button>
             ) : (
-              <Button variant="primary" onClick={handleLaunch}>
+              <Button variant="primary" loading={launchLoading} onClick={handleLaunch}>
                 <span>Launch Workspace</span>
                 <ArrowRight size={15} aria-hidden="true" />
               </Button>

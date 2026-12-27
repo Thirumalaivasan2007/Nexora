@@ -85,7 +85,8 @@ public class AuthSessionService {
 
         if (!payload.tid().isBlank()) {
             Optional<AuthSessionEntity> stored = sessionRepo.findByTokenId(payload.tid());
-            if (stored.isPresent() && stored.get().getRevokedAt() != null) {
+            if (stored.isPresent() && (stored.get().getRevokedAt() != null
+                    || stored.get().getExpiresAt().isBefore(OffsetDateTime.now()))) {
                 return null;
             }
         }
@@ -102,6 +103,9 @@ public class AuthSessionService {
             return null;
         }
         UserEntity u = userOpt.get();
+        if (u.isMfaEnabled() && !payload.mfaVerified()) {
+            return null;
+        }
         UUID requestedWsId = parseUuidOrNull(payload.wid());
         WorkspaceMemberEntity activeMember = resolveActiveMembership(u, requestedWsId);
 

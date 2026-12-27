@@ -72,7 +72,7 @@ public class AuthSessionController {
 
         List<SamlConnectionEntity> rawSaml = session != null && session.workspaceId() != null
                 ? samlRepo.findByWorkspaceIdOrderByCreatedAtDesc(session.workspaceId())
-                : samlRepo.findAllByOrderByCreatedAtDesc();
+                : List.of();
 
         List<Map<String, Object>> samlConnections = rawSaml.stream()
                 .filter(SamlConnectionEntity::isActive)
@@ -86,12 +86,16 @@ public class AuthSessionController {
                 })
                 .toList();
 
+        boolean samlConfigured = samlRepo.findAllByOrderByCreatedAtDesc().stream()
+                .anyMatch(SamlConnectionEntity::isActive);
+
         Map<String, Object> providers = new LinkedHashMap<>();
         providers.put("password", true);
         providers.put("emailOtp", true);
         providers.put("totpMfa", true);
         providers.put("smtpConfigured", emailService.isSmtpConfigured());
         providers.put("oauth", oauthMap);
+        providers.put("samlConfigured", samlConfigured);
         providers.put("samlConnections", samlConnections);
 
         Map<String, Object> resp = new LinkedHashMap<>();

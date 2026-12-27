@@ -53,6 +53,7 @@ export function ContextWorkspace() {
   const [docAId, setDocAId] = useState("");
   const [docBId, setDocBId] = useState("");
   const [comparing, setComparing] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
   const [compareResult, setCompareResult] = useState<{
     summary: string;
     similarities: string[];
@@ -863,14 +864,21 @@ export function ContextWorkspace() {
                   disabled={!docAId || !docBId}
                   onClick={async () => {
                     setComparing(true);
+                    setCompareError(null);
                     try {
                       const res = await fetch("/api/context/compare", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ docAId, docBId }),
                       });
-                      const d = (await res.json()) as { comparison?: typeof compareResult };
-                      if (res.ok && d.comparison) setCompareResult(d.comparison);
+                      const d = (await res.json().catch(() => ({}))) as { comparison?: typeof compareResult; error?: string };
+                      if (res.ok && d.comparison) {
+                        setCompareResult(d.comparison);
+                      } else {
+                        setCompareError(d.error ?? "Document comparison failed.");
+                      }
+                    } catch {
+                      setCompareError("Comparison request failed.");
                     } finally {
                       setComparing(false);
                     }
@@ -881,6 +889,12 @@ export function ContextWorkspace() {
                 </Button>
               </div>
             </div>
+
+            {compareError && (
+              <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-[var(--status-danger)]">
+                {compareError}
+              </div>
+            )}
 
             {compareResult && (
               <div className="rounded border border-line bg-subtle p-4 space-y-3">

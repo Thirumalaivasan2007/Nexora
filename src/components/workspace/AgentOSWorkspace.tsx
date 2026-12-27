@@ -49,6 +49,7 @@ export function AgentOSWorkspace() {
 
   const [missionPrompt, setMissionPrompt] = useState("");
   const [dispatching, setDispatching] = useState(false);
+  const [agentNotice, setAgentNotice] = useState<string | null>(null);
 
   // Studio fields
   const [newName, setNewName] = useState("");
@@ -82,32 +83,40 @@ export function AgentOSWorkspace() {
     const goal = missionPrompt.trim();
     if (!goal) return;
     setDispatching(true);
+    setAgentNotice(null);
     try {
       const res = await fetch("/api/agents/orchestrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ goal }),
       });
-      const d = (await res.json()) as { run?: AgentRunRecord };
+      const d = (await res.json().catch(() => ({}))) as { run?: AgentRunRecord; error?: string };
       if (res.ok && d.run) {
         setRuns((p) => [d.run!, ...p]);
         setMissionPrompt("");
+      } else {
+        setAgentNotice(d.error ?? "Agent orchestration requires Admin or Developer role.");
       }
+    } catch {
+      setAgentNotice("Orchestration request failed.");
     } finally {
       setDispatching(false);
     }
   };
 
   const createAgent = async (payload: { name: string; role: string; systemPrompt: string; model: string; permission: string }) => {
+    setAgentNotice(null);
     const res = await fetch("/api/agents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const d = (await res.json()) as { agent?: AgentRecord };
+    const d = (await res.json().catch(() => ({}))) as { agent?: AgentRecord; error?: string };
     if (res.ok && d.agent) {
       setAgents((p) => [d.agent!, ...p]);
       setTab("orchestration");
+    } else {
+      setAgentNotice(d.error ?? "Only Admin or Developer roles can create agents.");
     }
   };
 
@@ -203,6 +212,12 @@ export function AgentOSWorkspace() {
           { id: "multimodal", label: "Vision & Voice Agents" },
         ]}
       />
+
+      {agentNotice && (
+        <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3.5 py-2 text-xs text-[var(--status-danger)]">
+          {agentNotice}
+        </div>
+      )}
 
       {tab === "orchestration" && (
         <div className="space-y-6">
@@ -352,8 +367,14 @@ export function AgentOSWorkspace() {
                         size="sm"
                         variant="ghost"
                         onClick={async () => {
+                          setAgentNotice(null);
                           const r = await fetch(`/api/agents?id=${encodeURIComponent(a.id)}`, { method: "DELETE" });
-                          if (r.ok) setAgents((p) => p.filter((x) => x.id !== a.id));
+                          if (r.ok) {
+                            setAgents((p) => p.filter((x) => x.id !== a.id));
+                          } else {
+                            const d = (await r.json().catch(() => ({}))) as { error?: string };
+                            setAgentNotice(d.error ?? "Unable to delete agent.");
+                          }
                         }}
                       >
                         <Trash size={13} aria-hidden="true" />

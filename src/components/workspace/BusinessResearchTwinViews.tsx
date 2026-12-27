@@ -12,6 +12,7 @@ export function DigitalTwinWorkspace() {
 
   const [scenario, setScenario] = useState("");
   const [simLoading, setSimLoading] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<{
     riskLevel: string;
     impactedComponents: string[];
@@ -61,14 +62,21 @@ export function DigitalTwinWorkspace() {
     e.preventDefault();
     if (!scenario.trim()) return;
     setSimLoading(true);
+    setSimError(null);
     try {
       const res = await fetch("/api/verticals/twin/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scenario: scenario.trim() }),
       });
-      const data = (await res.json()) as { simulation?: typeof simResult };
-      if (res.ok && data.simulation) setSimResult(data.simulation);
+      const data = (await res.json().catch(() => ({}))) as { simulation?: typeof simResult; error?: string };
+      if (res.ok && data.simulation) {
+        setSimResult(data.simulation);
+      } else {
+        setSimError(data.error ?? "Unable to run simulation.");
+      }
+    } catch {
+      setSimError("Simulation request failed.");
     } finally {
       setSimLoading(false);
     }
@@ -95,6 +103,12 @@ export function DigitalTwinWorkspace() {
               <span>Run Simulation</span>
             </Button>
           </form>
+
+          {simError && (
+            <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-[var(--status-danger)]">
+              {simError}
+            </div>
+          )}
 
           {simResult && (
             <div className="rounded border border-line bg-subtle p-4 space-y-3">
@@ -183,6 +197,7 @@ export function BusinessWorkspace() {
 
   const [bizPrompt, setBizPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [bizError, setBizError] = useState<string | null>(null);
   const [aiReport, setAiReport] = useState<{ summary: string; kpis: Array<{ metric: string; recommendation: string }>; risks: string[] } | null>(null);
 
   useEffect(() => {
@@ -194,17 +209,20 @@ export function BusinessWorkspace() {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBizError(null);
     const res = await fetch("/api/verticals/business", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "add", title, impact, actionItem }),
     });
-    const d = (await res.json()) as { item?: (typeof items)[0] };
+    const d = (await res.json().catch(() => ({}))) as { item?: (typeof items)[0]; error?: string };
     if (res.ok && d.item) {
       setItems((p) => [d.item!, ...p]);
       setTitle("");
       setImpact("");
       setActionItem("");
+    } else {
+      setBizError(d.error ?? "Unable to save business signal.");
     }
   };
 
@@ -212,14 +230,21 @@ export function BusinessWorkspace() {
     e.preventDefault();
     if (!bizPrompt.trim()) return;
     setAiLoading(true);
+    setBizError(null);
     try {
       const res = await fetch("/api/verticals/business", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "ai_analyze", prompt: bizPrompt }),
       });
-      const d = (await res.json()) as { result?: typeof aiReport };
-      if (res.ok && d.result) setAiReport(d.result);
+      const d = (await res.json().catch(() => ({}))) as { result?: typeof aiReport; error?: string };
+      if (res.ok && d.result) {
+        setAiReport(d.result);
+      } else {
+        setBizError(d.error ?? "Unable to run business analysis.");
+      }
+    } catch {
+      setBizError("Business analysis request failed.");
     } finally {
       setAiLoading(false);
     }
@@ -246,6 +271,11 @@ export function BusinessWorkspace() {
               <span>Analyze</span>
             </Button>
           </form>
+          {bizError && (
+            <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-[var(--status-danger)]">
+              {bizError}
+            </div>
+          )}
           {aiReport && (
             <div className="rounded border border-line bg-subtle p-4 space-y-3">
               <p className="text-sm text-ink leading-relaxed">{aiReport.summary}</p>
@@ -317,8 +347,14 @@ export function BusinessWorkspace() {
                       size="sm"
                       variant="ghost"
                       onClick={async () => {
+                        setBizError(null);
                         const r = await fetch(`/api/verticals/business?id=${encodeURIComponent(item.id)}`, { method: "DELETE" });
-                        if (r.ok) setItems((p) => p.filter((x) => x.id !== item.id));
+                        if (r.ok) {
+                          setItems((p) => p.filter((x) => x.id !== item.id));
+                        } else {
+                          const d = (await r.json().catch(() => ({}))) as { error?: string };
+                          setBizError(d.error ?? "Unable to remove item.");
+                        }
                       }}
                     >
                       <Trash size={13} aria-hidden="true" />
@@ -339,6 +375,7 @@ export function ResearchCreationWorkspace() {
   const [mode, setMode] = useState<"review" | "draft" | "slides" | "diagram" | "content">("slides");
   const [topic, setTopic] = useState("");
   const [loading, setLoading] = useState(false);
+  const [studioError, setStudioError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<Record<string, unknown> | null>(null);
 
   const [imgPrompt, setImgPrompt] = useState("");
@@ -362,14 +399,21 @@ export function ResearchCreationWorkspace() {
     e.preventDefault();
     if (!topic.trim()) return;
     setLoading(true);
+    setStudioError(null);
     try {
       const res = await fetch("/api/verticals/research", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "ai_create", mode, topic }),
       });
-      const d = (await res.json()) as { result?: Record<string, unknown> };
-      if (res.ok && d.result) setAiResult(d.result);
+      const d = (await res.json().catch(() => ({}))) as { result?: Record<string, unknown>; error?: string };
+      if (res.ok && d.result) {
+        setAiResult(d.result);
+      } else {
+        setStudioError(d.error ?? "Unable to generate research asset.");
+      }
+    } catch {
+      setStudioError("Research generation request failed.");
     } finally {
       setLoading(false);
     }
@@ -448,6 +492,11 @@ export function ResearchCreationWorkspace() {
                 <span>Create</span>
               </Button>
             </form>
+            {studioError && (
+              <div role="alert" className="mt-3 rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-[var(--status-danger)]">
+                {studioError}
+              </div>
+            )}
           </Panel>
 
           {aiResult && (
@@ -544,17 +593,20 @@ export function ResearchCreationWorkspace() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                setStudioError(null);
                 const res = await fetch("/api/verticals/research", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ action: "add", title: paperTitle, finding: paperFinding, gap: paperGap }),
                 });
-                const d = (await res.json()) as { item?: (typeof notes)[0] };
+                const d = (await res.json().catch(() => ({}))) as { item?: (typeof notes)[0]; error?: string };
                 if (res.ok && d.item) {
                   setNotes((p) => [d.item!, ...p]);
                   setPaperTitle("");
                   setPaperFinding("");
                   setPaperGap("");
+                } else {
+                  setStudioError(d.error ?? "Unable to save literature note.");
                 }
               }}
               className="grid gap-2 sm:grid-cols-12 items-end"
@@ -587,6 +639,11 @@ export function ResearchCreationWorkspace() {
                 <span>Add</span>
               </Button>
             </form>
+            {studioError && (
+              <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-[var(--status-danger)]">
+                {studioError}
+              </div>
+            )}
             {notes.length === 0 ? (
               <div className="text-ink-muted">No literature notes saved yet.</div>
             ) : (
@@ -602,8 +659,14 @@ export function ResearchCreationWorkspace() {
                       size="sm"
                       variant="ghost"
                       onClick={async () => {
+                        setStudioError(null);
                         const r = await fetch(`/api/verticals/research?id=${encodeURIComponent(n.id)}`, { method: "DELETE" });
-                        if (r.ok) setNotes((p) => p.filter((x) => x.id !== n.id));
+                        if (r.ok) {
+                          setNotes((p) => p.filter((x) => x.id !== n.id));
+                        } else {
+                          const d = (await r.json().catch(() => ({}))) as { error?: string };
+                          setStudioError(d.error ?? "Unable to delete note.");
+                        }
                       }}
                     >
                       <Trash size={13} aria-hidden="true" />

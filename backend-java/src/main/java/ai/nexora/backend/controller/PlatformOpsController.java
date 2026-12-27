@@ -26,6 +26,7 @@ import ai.nexora.backend.repository.WorkspaceProjectRepository;
 import ai.nexora.backend.repository.WorkspaceSettingRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
+import ai.nexora.backend.service.PublicHttpClientService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -65,6 +66,7 @@ public class PlatformOpsController {
     private final AuditLogRepository auditRepo;
     private final UserRepository userRepo;
     private final AuthCryptoService crypto;
+    private final PublicHttpClientService httpService;
 
     public PlatformOpsController(
             AuthSessionService sessionService,
@@ -81,7 +83,8 @@ public class PlatformOpsController {
             AgentRepository agentRepo,
             AuditLogRepository auditRepo,
             UserRepository userRepo,
-            AuthCryptoService crypto) {
+            AuthCryptoService crypto,
+            PublicHttpClientService httpService) {
         this.sessionService = sessionService;
         this.workspaceService = workspaceService;
         this.usageRepo = usageRepo;
@@ -97,6 +100,7 @@ public class PlatformOpsController {
         this.auditRepo = auditRepo;
         this.userRepo = userRepo;
         this.crypto = crypto;
+        this.httpService = httpService;
     }
 
     // ==================== COST, USAGE & QUOTA (#134, #135) ====================
@@ -272,14 +276,15 @@ public class PlatformOpsController {
         String kind = body.get("kind") instanceof String s ? s.trim() : "mcp";
         String name = body.get("name") instanceof String s ? s.trim() : "";
         String url = body.get("endpointUrl") instanceof String s ? s.trim() : "";
-        if (name.length() < 2 || !url.startsWith("https://")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Provide integration name and https:// endpoint URL.");
+        if (name.length() < 2) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Provide integration name and valid public https:// endpoint URL.");
         }
+        String safeUrl = httpService.validatePublicHttpsUri(url).toString();
         WorkspaceIntegrationEntity i = new WorkspaceIntegrationEntity();
         i.setWorkspaceId(session.workspaceId());
         i.setKind(kind);
         i.setName(name);
-        i.setEndpointUrl(url);
+        i.setEndpointUrl(safeUrl);
         return Map.of("ok", true, "integration", integrationRepo.save(i));
     }
 

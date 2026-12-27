@@ -99,10 +99,15 @@ public class SamlController {
 
         List<SamlConnectionEntity> active = samlRepo.findAllByOrderByCreatedAtDesc().stream()
                 .filter(SamlConnectionEntity::isActive).toList();
-        SamlConnectionEntity conn = active.stream()
-                .filter(c -> relayState != null && c.getId().toString().equals(relayState))
-                .findFirst()
-                .orElse(active.isEmpty() ? null : active.get(0));
+        SamlConnectionEntity conn;
+        if (relayState != null && !relayState.isBlank()) {
+            conn = active.stream()
+                    .filter(c -> c.getId().toString().equals(relayState.trim()))
+                    .findFirst()
+                    .orElse(null);
+        } else {
+            conn = active.isEmpty() ? null : active.get(0);
+        }
 
         if (conn == null) {
             response.sendRedirect(baseUrl + "/login?error=saml_not_found");

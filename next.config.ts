@@ -7,6 +7,9 @@ const javaBackendUrl =
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    proxyTimeout: 90_000,
+  },
   turbopack: {
     rules: {
       "*.css": {

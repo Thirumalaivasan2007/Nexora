@@ -73,7 +73,7 @@ public class VerticalsController {
     @PostMapping("/learning")
     public Map<String, Object> addOrGenerateLearning(
             @RequestBody Map<String, Object> body, HttpServletRequest request) {
-        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         String action = str(body.get("action"));
 
         if ("add_course".equals(action)) {
@@ -151,7 +151,7 @@ public class VerticalsController {
 
     @DeleteMapping("/learning")
     public Map<String, Object> deleteLearning(@RequestParam String id, HttpServletRequest request) {
-        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         UUID lid = UUID.fromString(id.trim());
         LearningItemEntity item = learningRepo.findById(lid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Not found."));

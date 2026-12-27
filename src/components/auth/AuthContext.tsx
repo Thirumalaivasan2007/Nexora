@@ -33,6 +33,7 @@ export interface ProviderStatus {
     oidc: boolean;
     oidcName: string;
   };
+  samlConfigured?: boolean;
   samlConnections: Array<{
     id: string;
     name: string;

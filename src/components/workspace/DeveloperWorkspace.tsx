@@ -56,6 +56,7 @@ export function DeveloperWorkspace() {
   const [devTargetLang, setDevTargetLang] = useState("Java 21");
   const [devAiInput, setDevAiInput] = useState("");
   const [devAiLoading, setDevAiLoading] = useState(false);
+  const [devAiError, setDevAiError] = useState<string | null>(null);
   const [devAiOutput, setDevAiOutput] = useState<{
     summary?: string;
     code?: string;
@@ -287,6 +288,7 @@ export function DeveloperWorkspace() {
                 e.preventDefault();
                 if (!devAiInput.trim()) return;
                 setDevAiLoading(true);
+                setDevAiError(null);
                 try {
                   const res = await fetch("/api/dev/ai", {
                     method: "POST",
@@ -298,8 +300,14 @@ export function DeveloperWorkspace() {
                       input: devAiInput,
                     }),
                   });
-                  const d = (await res.json()) as { result?: typeof devAiOutput };
-                  if (res.ok && d.result) setDevAiOutput(d.result);
+                  const d = (await res.json().catch(() => ({}))) as { result?: typeof devAiOutput; error?: string };
+                  if (res.ok && d.result) {
+                    setDevAiOutput(d.result);
+                  } else {
+                    setDevAiError(d.error ?? "Developer AI request failed or requires Admin/Developer role.");
+                  }
+                } catch {
+                  setDevAiError("Unable to reach Developer AI service.");
                 } finally {
                   setDevAiLoading(false);
                 }
@@ -361,11 +369,34 @@ export function DeveloperWorkspace() {
                 <span>Run Developer AI</span>
               </Button>
             </form>
+            {devAiError && (
+              <div role="alert" className="mt-3 rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-[var(--status-danger)]">
+                {devAiError}
+              </div>
+            )}
           </Panel>
 
           {devAiOutput && (
             <Panel>
-              <PanelHeader title="Developer AI Output" />
+              <PanelHeader
+                title="Developer AI Output"
+                actions={
+                  (devAiOutput.code || devAiOutput.diagram) ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={async () => {
+                        const txt = [devAiOutput.code, devAiOutput.diagram].filter(Boolean).join("\n\n");
+                        await navigator.clipboard.writeText(txt).catch(() => {});
+                        setCopiedId("dev-ai-out");
+                        setTimeout(() => setCopiedId(null), 1600);
+                      }}
+                    >
+                      {copiedId === "dev-ai-out" ? "Copied" : "Copy Output"}
+                    </Button>
+                  ) : undefined
+                }
+              />
               <div className="p-5 space-y-4 text-xs">
                 {devAiOutput.summary && <p className="text-sm text-ink">{devAiOutput.summary}</p>}
                 {devAiOutput.code && (

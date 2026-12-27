@@ -374,6 +374,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                   <div
                     className={`grid gap-1 rounded-md border border-line bg-subtle p-1 ${
                       providers?.oauth.oidc ||
+                      providers?.samlConfigured ||
                       (providers?.samlConnections?.length ?? 0) > 0
                         ? "grid-cols-3"
                         : "grid-cols-2"
@@ -384,6 +385,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         { id: "password", label: "Password + OTP" },
                         { id: "otp", label: "Email OTP" },
                         ...(providers?.oauth.oidc ||
+                        providers?.samlConfigured ||
                         (providers?.samlConnections?.length ?? 0) > 0
                           ? [{ id: "sso", label: "SAML / SSO" }]
                           : []),
@@ -739,6 +741,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             </span>
                           </button>
                         ))}
+                      </div>
+                    ) : providers?.samlConfigured ? (
+                      <div className="rounded-md border border-line bg-subtle p-3 text-xs text-ink-secondary">
+                        Enterprise SAML 2.0 is active. Enter your company email domain
+                        below (e.g. <span className="font-mono">company.com</span>) to
+                        redirect to your Identity Provider.
                       </div>
                     ) : (
                       <div className="rounded-md border border-line bg-subtle p-3 text-xs text-ink-secondary">

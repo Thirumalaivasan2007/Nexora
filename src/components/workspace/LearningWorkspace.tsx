@@ -35,6 +35,7 @@ export function LearningWorkspace() {
   const [subName, setSubName] = useState("");
   const [subCredits, setSubCredits] = useState(4);
   const [subPoints, setSubPoints] = useState(9);
+  const [courseNotice, setCourseNotice] = useState<string | null>(null);
 
   // AI Learning mode state
   const [mode, setMode] = useState<"tutor" | "quiz" | "flashcards" | "plan" | "exam">("tutor");
@@ -68,6 +69,7 @@ export function LearningWorkspace() {
   const handleAddCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subName.trim()) return;
+    setCourseNotice(null);
     const res = await fetch("/api/verticals/learning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -78,19 +80,25 @@ export function LearningWorkspace() {
         points: subPoints,
       }),
     });
-    const data = (await res.json()) as { ok?: boolean; item?: LearningItem };
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; item?: LearningItem; error?: string };
     if (res.ok && data.item) {
       setItems((prev) => [data.item!, ...prev]);
       setSubName("");
+    } else {
+      setCourseNotice(data.error ?? "Only Admin or Developer roles can save courses.");
     }
   };
 
   const handleDeleteItem = async (id: string) => {
+    setCourseNotice(null);
     const res = await fetch(`/api/verticals/learning?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
     if (res.ok) {
       setItems((prev) => prev.filter((i) => i.id !== id));
+    } else {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      setCourseNotice(data.error ?? "Unable to remove item.");
     }
   };
 
@@ -359,6 +367,12 @@ export function LearningWorkspace() {
                 </Button>
               </div>
             </form>
+
+            {courseNotice && (
+              <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3 py-2 text-[var(--status-danger)]">
+                {courseNotice}
+              </div>
+            )}
 
             {courses.length === 0 ? (
               <div className="rounded border border-dashed border-line p-6 text-center text-ink-muted">

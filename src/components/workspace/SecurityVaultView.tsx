@@ -290,6 +290,7 @@ export function PlatformExtensions() {
   const [profileName, setProfileName] = useState(user?.name ?? "");
   const [newPassword, setNewPassword] = useState("");
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [extNotice, setExtNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (isAdmin) {
@@ -311,31 +312,37 @@ export function PlatformExtensions() {
   const handleCreateApiKey = async (e: React.FormEvent) => {
     e.preventDefault();
     setPlainKey(null);
+    setExtNotice(null);
     const res = await fetch("/api/security/api-keys", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: keyName, role: keyRole }),
     });
-    const data = (await res.json()) as { plainTextKey?: string; apiKey?: { id: string; name: string; keyPrefix: string; role: string } };
+    const data = (await res.json().catch(() => ({}))) as { plainTextKey?: string; apiKey?: { id: string; name: string; keyPrefix: string; role: string }; error?: string };
     if (res.ok && data.apiKey) {
       setApiKeys((p) => [data.apiKey!, ...p]);
       setPlainKey(data.plainTextKey ?? null);
       setKeyName("");
+    } else {
+      setExtNotice(data.error ?? "Unable to generate API key.");
     }
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    setExtNotice(null);
     const res = await fetch("/api/platform/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: projName, description: projDesc }),
     });
-    const data = (await res.json()) as { project?: { id: string; name: string; description: string; status: string } };
+    const data = (await res.json().catch(() => ({}))) as { project?: { id: string; name: string; description: string; status: string }; error?: string };
     if (res.ok && data.project) {
       setProjects((p) => [data.project!, ...p]);
       setProjName("");
       setProjDesc("");
+    } else {
+      setExtNotice(data.error ?? "Only Admin or Developer roles can create projects.");
     }
   };
 
@@ -358,8 +365,13 @@ export function PlatformExtensions() {
   };
 
   const handleExportBackup = async () => {
+    setExtNotice(null);
     const res = await fetch("/api/platform/export", { cache: "no-store" });
-    if (!res.ok) return;
+    if (!res.ok) {
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      setExtNotice(d.error ?? "Export requires Admin role.");
+      return;
+    }
     const json = await res.json();
     const blob = new Blob([JSON.stringify(json, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -372,6 +384,11 @@ export function PlatformExtensions() {
 
   return (
     <div className="space-y-5">
+      {extNotice && (
+        <div role="alert" className="rounded border border-[var(--status-danger)] bg-[var(--status-danger-soft)] px-3.5 py-2 text-xs text-[var(--status-danger)]">
+          {extNotice}
+        </div>
+      )}
       {/* Projects & Profile Row */}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel>

@@ -476,7 +476,7 @@ export function LandingShowcase() {
               </h2>
               <p className="mt-1.5 text-sm text-ink-secondary">
                 Customize your workspace profile, connect initial repositories and specifications,
-                and inspect all 13 divisions using interactive demonstration data.
+                and operate all 13 divisions backed by live PostgreSQL and Gemini AI workflows.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">

@@ -480,7 +480,7 @@ public class GeminiService {
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(25))
+                    .timeout(Duration.ofSeconds(14))
                     .header("Content-Type", "application/json")
                     .header("x-goog-api-key", properties.getGeminiApiKey())
                     .POST(HttpRequest.BodyPublishers.ofString(
