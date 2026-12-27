@@ -20,6 +20,19 @@ import { useAuth } from "./AuthContext";
 type AuthMethod = "password" | "otp" | "sso";
 type PasswordStep = "credentials" | "otp_sent";
 
+async function safeParseJson<T extends { error?: string }>(res: Response): Promise<T> {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return {
+      error: raw.trim()
+        ? `${raw.trim().slice(0, 180)} (HTTP ${res.status})`
+        : `Unexpected server response (HTTP ${res.status}).`,
+    } as T;
+  }
+}
+
 const ERROR_MESSAGES: Record<string, string> = {
   provider_unconfigured:
     "Single Sign-On for that provider is not enabled yet. Use Email + Password, Email OTP, or Google.",
@@ -116,13 +129,13 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         step?: string;
         previewCode?: string;
         message?: string;
         error?: string;
-      };
+      }>(res);
 
       if (!res.ok) {
         setErrorMsg(data.error || "Failed to send verification code.");
@@ -132,6 +145,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       setPwOtpPreview(data.previewCode ?? null);
       setPwStep("otp_sent");
       if (data.message) setInfoMsg(data.message);
+    } catch {
+      setErrorMsg("Unable to reach authentication server. Please retry.");
     } finally {
       setSubmitting(false);
     }
@@ -160,11 +175,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         requiresMfa?: boolean;
         error?: string;
-      };
+      }>(res);
 
       if (!res.ok) {
         setErrorMsg(data.error || "Verification failed.");
@@ -179,6 +194,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       await refreshAuth();
       router.push(nextUrl);
       router.refresh();
+    } catch {
+      setErrorMsg("Unable to verify code right now. Please retry.");
     } finally {
       setSubmitting(false);
     }
@@ -194,12 +211,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         previewCode?: string;
         message?: string;
         error?: string;
-      };
+      }>(res);
       if (!res.ok) {
         setErrorMsg(data.error || "Unable to issue verification code.");
         return;
@@ -207,6 +224,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       setOtpSent(true);
       setOtpPreview(data.previewCode ?? null);
       if (data.message) setInfoMsg(data.message);
+    } catch {
+      setErrorMsg("Unable to reach authentication server. Please retry.");
     } finally {
       setSubmitting(false);
     }
@@ -227,11 +246,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, code: otpCode }),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         requiresMfa?: boolean;
         error?: string;
-      };
+      }>(res);
       if (!res.ok) {
         setErrorMsg(data.error || "Invalid verification code.");
         return;
@@ -243,6 +262,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       await refreshAuth();
       router.push(nextUrl);
       router.refresh();
+    } catch {
+      setErrorMsg("Unable to verify OTP right now. Please retry.");
     } finally {
       setSubmitting(false);
     }
@@ -258,7 +279,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "verify", code: mfaCode }),
       });
-      const data = (await res.json()) as { ok?: boolean; error?: string };
+      const data = await safeParseJson<{ ok?: boolean; error?: string }>(res);
       if (!res.ok) {
         setErrorMsg(data.error || "Invalid 2FA or recovery code.");
         return;
@@ -266,6 +287,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       await refreshAuth();
       router.push(nextUrl);
       router.refresh();
+    } catch {
+      setErrorMsg("Unable to verify 2FA right now. Please retry.");
     } finally {
       setSubmitting(false);
     }

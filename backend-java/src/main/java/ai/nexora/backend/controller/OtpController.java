@@ -72,7 +72,7 @@ public class OtpController {
         resp.put("email", email);
         resp.put("deliveredVia", delivery.deliveredVia());
         if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
-        resp.put("message", "smtp".equals(delivery.deliveredVia())
+        resp.put("message", !"local_preview".equals(delivery.deliveredVia())
                 ? "6-digit verification code sent to your inbox."
                 : "Enter the 6-digit verification code below to sign in.");
         return resp;

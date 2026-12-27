@@ -28,6 +28,19 @@ interface PendingInviteSummary {
   acceptUrl: string;
 }
 
+async function safeParseJson<T extends { error?: string }>(res: Response): Promise<T> {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return {
+      error: raw.trim()
+        ? `${raw.trim().slice(0, 180)} (HTTP ${res.status})`
+        : `Unexpected server response (HTTP ${res.status}).`,
+    } as T;
+  }
+}
+
 interface TeamMember {
   id: string;
   email: string;
@@ -222,12 +235,12 @@ export function SecurityAccessPanel() {
           role: inviteRole,
         }),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         previewCode?: string;
         message?: string;
         error?: string;
-      };
+      }>(res);
       if (!res.ok) {
         setTeamError(data.error || "Unable to send inviter verification OTP.");
         return;
@@ -237,6 +250,8 @@ export function SecurityAccessPanel() {
       setTeamMsg(
         data.message || "Enter the verification code sent to your email."
       );
+    } catch {
+      setTeamError("Unable to reach server while sending inviter OTP.");
     } finally {
       setInviteSending(false);
     }
@@ -265,12 +280,12 @@ export function SecurityAccessPanel() {
           adminOtp,
         }),
       });
-      const data = (await res.json()) as {
+      const data = await safeParseJson<{
         ok?: boolean;
         acceptUrl?: string;
         message?: string;
         error?: string;
-      };
+      }>(res);
       if (!res.ok) {
         setTeamError(data.error || "Invalid verification code.");
         return;
@@ -286,6 +301,8 @@ export function SecurityAccessPanel() {
           "Invite sent! User status remains Pending until they confirm OK."
       );
       await loadAdminData();
+    } catch {
+      setTeamError("Unable to confirm invite right now. Please try again.");
     } finally {
       setInviteSending(false);
     }

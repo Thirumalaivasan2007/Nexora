@@ -80,7 +80,7 @@ public class AuthController {
             resp.put("email", email);
             resp.put("deliveredVia", delivery.deliveredVia());
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
-            resp.put("message", "smtp".equals(delivery.deliveredVia())
+            resp.put("message", !"local_preview".equals(delivery.deliveredVia())
                     ? "6-digit verification code sent to your email."
                     : "Enter the 6-digit preview verification code below to finish creating your account.");
             return resp;
@@ -158,7 +158,7 @@ public class AuthController {
             resp.put("email", email);
             resp.put("deliveredVia", delivery.deliveredVia());
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
-            resp.put("message", "smtp".equals(delivery.deliveredVia())
+            resp.put("message", !"local_preview".equals(delivery.deliveredVia())
                     ? "6-digit login verification code sent to your inbox."
                     : "Enter the 6-digit verification code below to sign in.");
             return resp;

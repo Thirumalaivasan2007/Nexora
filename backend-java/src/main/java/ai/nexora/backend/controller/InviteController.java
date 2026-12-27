@@ -147,7 +147,7 @@ public class InviteController {
             resp.put("inviterEmail", session.email());
             resp.put("deliveredVia", delivery.deliveredVia());
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
-            resp.put("message", "smtp".equals(delivery.deliveredVia())
+            resp.put("message", !"local_preview".equals(delivery.deliveredVia())
                     ? "6-digit confirmation code sent to inviter email (" + session.email() + ")."
                     : "Enter the verification code for " + session.email() + " to confirm sending the invite.");
             return resp;

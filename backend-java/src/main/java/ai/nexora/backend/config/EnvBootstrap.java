@@ -97,6 +97,9 @@ public final class EnvBootstrap {
             System.setProperty("spring.mail.username", smtpUser);
             System.setProperty("spring.mail.password", smtpPass);
             System.setProperty("spring.mail.properties.mail.smtp.auth", "true");
+            System.setProperty("spring.mail.properties.mail.smtp.connectiontimeout", "6000");
+            System.setProperty("spring.mail.properties.mail.smtp.timeout", "6000");
+            System.setProperty("spring.mail.properties.mail.smtp.writetimeout", "6000");
             if ("465".equals(smtpPort)) {
                 System.setProperty("spring.mail.properties.mail.smtp.ssl.enable", "true");
             } else {
