@@ -61,20 +61,21 @@ public class InviteController {
     public Map<String, Object> listInvites(HttpServletRequest request) {
         AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
         String baseUrl = properties.getAppUrl();
-        List<Map<String, Object>> invites = inviteRepo.findTop100ByOrderByCreatedAtDesc().stream().map(i -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", i.getId().toString());
-            m.put("email", i.getEmail());
-            m.put("name", i.getName());
-            m.put("role", i.getRole());
-            m.put("invitedBy", i.getInvitedBy());
-            m.put("token", i.getToken());
-            m.put("status", i.getStatus());
-            m.put("expiresAt", i.getExpiresAt());
-            m.put("acceptedAt", i.getAcceptedAt());
-            m.put("acceptUrl", baseUrl + "/invite/" + i.getToken());
-            return m;
-        }).toList();
+        List<Map<String, Object>> invites = inviteRepo.findTop100ByWorkspaceIdOrderByCreatedAtDesc(session.workspaceId())
+                .stream().map(i -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", i.getId().toString());
+                    m.put("email", i.getEmail());
+                    m.put("name", i.getName());
+                    m.put("role", i.getRole());
+                    m.put("invitedBy", i.getInvitedBy());
+                    m.put("token", i.getToken());
+                    m.put("status", i.getStatus());
+                    m.put("expiresAt", i.getExpiresAt());
+                    m.put("acceptedAt", i.getAcceptedAt());
+                    m.put("acceptUrl", baseUrl + "/invite/" + i.getToken());
+                    return m;
+                }).toList();
         return Map.of("ok", true, "actor", session.email(), "invites", invites);
     }
 
@@ -100,9 +101,16 @@ public class InviteController {
         }
 
         Optional<UserEntity> existingOpt = userRepo.findByEmailIgnoreCase(inviteeEmail);
-        if (existingOpt.isPresent() && "active".equals(existingOpt.get().getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "An active user with this email already exists in the workspace.");
+        if (existingOpt.isPresent()) {
+            UserEntity existing = existingOpt.get();
+            if ("active".equals(existing.getStatus())) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "An active user with this email already exists.");
+            }
+            if (existing.getWorkspaceId() != null && !existing.getWorkspaceId().equals(session.workspaceId())) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "A pending invitation already exists for this email in another workspace.");
+            }
         }
 
         if ("send_admin_otp".equals(step)) {
@@ -110,7 +118,7 @@ public class InviteController {
             otpStore.createOtp(session.email(), code, "invite");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(session.email(), code, "invite authorization");
 
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                     "Sent inviter email OTP to " + session.email() + " for inviting " + inviteeEmail,
                     session.email(), Map.of());
 
@@ -122,7 +130,7 @@ public class InviteController {
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
             resp.put("message", "smtp".equals(delivery.deliveredVia())
                     ? "6-digit confirmation code sent to inviter email (" + session.email() + ")."
-                    : "SMTP not configured — enter the preview code for " + session.email() + " to confirm sending the invite.");
+                    : "Enter the verification code for " + session.email() + " to confirm sending the invite.");
             return resp;
         }
 
@@ -132,7 +140,7 @@ public class InviteController {
         }
 
         if (!otpStore.verifyAndConsumeOtp(session.email(), adminOtp, "invite")) {
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                     "Invalid inviter email OTP during team invite", session.email(), Map.of());
             throw new ApiException(HttpStatus.UNAUTHORIZED,
                     "Invalid or expired verification code for inviter email.");
@@ -144,11 +152,13 @@ public class InviteController {
 
         if (existingOpt.isPresent()) {
             UserEntity pendingUser = existingOpt.get();
+            pendingUser.setWorkspaceId(session.workspaceId());
             pendingUser.setName(resolvedName);
             pendingUser.setRole(role);
             userRepo.save(pendingUser);
         } else {
             UserEntity pendingUser = new UserEntity();
+            pendingUser.setWorkspaceId(session.workspaceId());
             pendingUser.setEmail(inviteeEmail);
             pendingUser.setName(resolvedName);
             pendingUser.setPasswordHash(null);
@@ -158,7 +168,6 @@ public class InviteController {
             userRepo.save(pendingUser);
         }
 
-        // Revoke previous pending invites for same email
         List<InvitationEntity> oldPending = inviteRepo.findByEmailIgnoreCaseAndStatus(inviteeEmail, "pending");
         for (InvitationEntity prev : oldPending) {
             prev.setStatus("revoked");
@@ -166,6 +175,7 @@ public class InviteController {
         }
 
         InvitationEntity inv = new InvitationEntity();
+        inv.setWorkspaceId(session.workspaceId());
         inv.setEmail(inviteeEmail);
         inv.setName(resolvedName);
         inv.setRole(role);
@@ -178,7 +188,7 @@ public class InviteController {
         String acceptUrl = properties.getAppUrl() + "/invite/" + inv.getToken();
         String deliveredVia = emailService.sendInviteEmail(inviteeEmail, resolvedName, session.email(), role, acceptUrl);
 
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                 "Sent invite request to " + inviteeEmail + " (role: " + role + ", status: pending)",
                 session.email(), Map.of("inviteId", inv.getId().toString(), "role", role));
 
@@ -190,8 +200,8 @@ public class InviteController {
                 "acceptUrl", acceptUrl,
                 "deliveredVia", deliveredVia,
                 "message", "smtp".equals(deliveredVia)
-                        ? "Invite request sent to " + inviteeEmail + ". Status remains Pending until they confirm OK."
-                        : "Invite created for " + inviteeEmail + " (Status: Pending). Share the confirmation link below — it activates only after they confirm OK."
+                        ? "Invite request emailed to " + inviteeEmail + ". Status stays Pending until they confirm OK."
+                        : "Invite created for " + inviteeEmail + " (Status: Pending). Share the confirmation link below."
         );
     }
 
@@ -212,11 +222,15 @@ public class InviteController {
         InvitationEntity inv = inviteRepo.findById(invId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Invite not found."));
 
+        if (inv.getWorkspaceId() == null || !inv.getWorkspaceId().equals(session.workspaceId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Invite does not belong to this workspace.");
+        }
+
         inv.setStatus("revoked");
         inviteRepo.save(inv);
         userRepo.deleteByEmailIgnoreCaseAndStatus(inv.getEmail(), "pending");
 
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                 "Revoked pending invite for " + inv.getEmail(), session.email(), Map.of());
         return Map.of("ok", true);
     }
@@ -280,7 +294,7 @@ public class InviteController {
             inv.setStatus("declined");
             inviteRepo.save(inv);
             userRepo.deleteByEmailIgnoreCaseAndStatus(inv.getEmail(), "pending");
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
                     "Declined workspace invite from " + inv.getInvitedBy(), inv.getEmail(), Map.of());
             return Map.of("ok", true, "declined", true);
         }
@@ -303,6 +317,7 @@ public class InviteController {
         inviteRepo.save(inv);
 
         UserEntity activeUser = existingOpt.orElseGet(UserEntity::new);
+        activeUser.setWorkspaceId(inv.getWorkspaceId());
         activeUser.setEmail(inv.getEmail());
         activeUser.setName(name);
         activeUser.setPasswordHash(crypto.hashPassword(password));
@@ -311,7 +326,7 @@ public class InviteController {
         activeUser.setStatus("active");
         activeUser = userRepo.save(activeUser);
 
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
                 "Confirmed OK & activated account (role: " + activeUser.getRole() + ")",
                 activeUser.getEmail(),
                 Map.of("invitedBy", inv.getInvitedBy(), "role", activeUser.getRole()));

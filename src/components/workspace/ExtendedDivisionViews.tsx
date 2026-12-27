@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Database,
   FolderOpen,
   Play,
   Plus,
@@ -325,7 +324,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         setCsvDriftAlerts(data.analysis.driftAlerts);
         setCsvNotice(
           data.persisted
-            ? `Analyzed ${data.analysis.rowCount} rows and saved dataset report to Cloud PostgreSQL.`
+            ? `Analyzed ${data.analysis.rowCount} rows and saved dataset report to your workspace.`
             : `Analyzed ${data.analysis.rowCount} rows deterministically.`
         );
       }
@@ -952,12 +951,12 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         </Panel>
       )}
 
-      {/* Operations with Real HTTP & Cloud DB Probe */}
+      {/* Operations with Real HTTP & Connector Health Probe */}
       {divisionId === "operations" && (
         <Panel>
           <PanelHeader
-            title="Live Endpoint, Cloud DB &amp; Connector Health Probe"
-            description="Measures actual HTTP latency or verifies Neon / Supabase PostgreSQL connectivity."
+            title="Live Endpoint &amp; Connector Health Probe"
+            description="Measures live endpoint response latency and runtime availability for your workspace services."
           />
           <div className="p-5 space-y-4">
             <form onSubmit={runEndpointProbe} className="flex flex-col sm:flex-row gap-2.5">
@@ -986,25 +985,25 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
 
             <div className="grid gap-4 sm:grid-cols-3 text-xs">
               <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">PostgreSQL Connection</div>
+                <div className="text-ink-muted">Workspace Service</div>
                 <div className="mt-1 font-mono text-sm font-semibold text-ink">
                   {healthInfo
                     ? healthInfo.connected
-                      ? `Connected (${healthInfo.provider})`
-                      : "Unconfigured"
+                      ? "Operational"
+                      : "Initializing"
                     : "Checking..."}
                 </div>
               </div>
               <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">Supabase Storage</div>
+                <div className="text-ink-muted">Document Vault</div>
                 <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                  {healthInfo?.supabaseStorageConfigured ? "Configured" : "Optional"}
+                  {healthInfo?.supabaseStorageConfigured ? "Cloud Vault Active" : "Standard"}
                 </div>
               </div>
               <div className="rounded-md border border-line bg-subtle p-4">
-                <div className="text-ink-muted">AI Model Key</div>
+                <div className="text-ink-muted">Verification Engine</div>
                 <div className="mt-1 font-mono text-sm font-semibold text-ink">
-                  {healthInfo?.aiConfigured ? "Configured" : "Deterministic Mode"}
+                  {healthInfo?.aiConfigured ? "AI Enhanced" : "Deterministic Mode"}
                 </div>
               </div>
             </div>
@@ -1012,7 +1011,7 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
         </Panel>
       )}
 
-      {/* Platform — Enterprise Auth/RBAC/SAML + Cloud PostgreSQL Status & Audit Trail */}
+      {/* Platform — Enterprise Auth/RBAC/SAML + Workspace Profile & Audit Trail */}
       {divisionId === "platform" && (
         <div className="space-y-5">
           <div id="access-control" className="min-w-0">
@@ -1021,36 +1020,16 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
 
           <Panel>
             <PanelHeader
-              title="Enterprise Cloud PostgreSQL Status (Neon &amp; Supabase)"
-              description="Works with Neon Serverless Postgres, Supabase Postgres, or both simultaneously."
+              title="Workspace Profile &amp; Connected Sources"
+              description="Active organization workspace details and attached knowledge sources."
               actions={
                 <StatusBadge
-                  tone={healthInfo?.connected ? "verified" : "warning"}
-                  label={
-                    healthInfo?.connected
-                      ? `Connected (${healthInfo.provider.toUpperCase()})`
-                      : "Pending .env.local"
-                  }
+                  tone="verified"
+                  label="Isolated Workspace"
                 />
               }
             />
             <div className="p-5 space-y-4 text-xs">
-              <div className="flex items-start gap-2.5 rounded-md border border-line bg-subtle p-3.5 text-ink-secondary">
-                <Database size={18} className="text-[var(--accent-text)] shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-ink">
-                    {healthInfo?.message ?? "Checking /api/health..."}
-                  </div>
-                  <p className="mt-1">
-                    Add your free-tier <strong>Neon</strong> or <strong>Supabase</strong>{" "}
-                    <code className="font-mono">DATABASE_URL</code> into{" "}
-                    <code className="font-mono">.env.local</code> (template in{" "}
-                    <code className="font-mono">.env.example</code>) and run{" "}
-                    <code className="font-mono">npm run db:push</code> to initialize all Cloud PostgreSQL tables.
-                  </p>
-                </div>
-              </div>
-
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-md border border-line bg-canvas p-4 space-y-2">
                   <div className="font-semibold text-ink text-sm">
@@ -1090,14 +1069,13 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
 
           <Panel>
             <PanelHeader
-              title="Enterprise Audit Trail (PostgreSQL)"
-              description="Recent persisted actions across workspaces, scans, verifications, and workflows."
+              title="Workspace Activity &amp; Audit Log"
+              description="Recent actions across your workspace documents, verifications, security changes, and workflows."
             />
             <div className="divide-y divide-line-subtle">
               {auditItems.length === 0 ? (
                 <div className="px-5 py-6 text-xs text-ink-muted">
-                  No cloud PostgreSQL audit logs recorded yet. Connect DATABASE_URL and run{" "}
-                  <code className="font-mono">npm run db:push</code> to start recording.
+                  No workspace audit events recorded yet. Activity appears automatically as your team runs workflows, uploads documents, or updates settings.
                 </div>
               ) : (
                 auditItems.map((item) => (

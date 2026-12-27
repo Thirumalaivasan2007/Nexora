@@ -17,10 +17,10 @@ import { Button, Panel, StatusBadge, ThemeToggle } from "@/components/ui/Primiti
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 
 const PRESET_SOURCES = [
-  "src/",
-  "package.json",
-  ".env.example",
-  "drizzle.config.ts",
+  "Product Specs & PRDs",
+  "API & Architecture Docs",
+  "Security & Compliance Policies",
+  "Engineering Knowledge Base",
 ];
 
 export default function OnboardingPage() {

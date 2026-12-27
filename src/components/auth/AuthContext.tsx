@@ -5,6 +5,7 @@ import type { UserRole } from "@/lib/auth-crypto";
 
 export interface AuthUser {
   userId: string;
+  workspaceId?: string;
   email: string;
   name: string;
   role: UserRole;

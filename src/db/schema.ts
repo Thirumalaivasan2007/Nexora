@@ -144,10 +144,13 @@ export const auditLogs = pgTable("audit_logs", {
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+    onDelete: "set null",
+  }),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash"),
-  role: text("role").notNull().default("developer"), // admin | developer | viewer
+  role: text("role").notNull().default("admin"), // admin | developer | viewer
   mfaEnabled: boolean("mfa_enabled").notNull().default(false),
   mfaSecret: text("mfa_secret"),
   emailVerified: boolean("email_verified").notNull().default(false),
@@ -158,6 +161,9 @@ export const users = pgTable("users", {
 
 export const invitations = pgTable("invitations", {
   id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id").references(() => workspaces.id, {
+    onDelete: "cascade",
+  }),
   email: text("email").notNull(),
   name: text("name").notNull().default(""),
   role: text("role").notNull().default("developer"),

@@ -4,9 +4,11 @@ import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.AuditLogEntity;
 import ai.nexora.backend.domain.AuthSessionEntity;
 import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.AuditLogRepository;
 import ai.nexora.backend.repository.AuthSessionRepository;
 import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.repository.WorkspaceRepository;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,12 +29,14 @@ import org.springframework.stereotype.Service;
 public class AuthSessionService {
     private final AuthCryptoService crypto;
     private final UserRepository userRepo;
+    private final WorkspaceRepository workspaceRepo;
     private final AuthSessionRepository sessionRepo;
     private final AuditLogRepository auditRepo;
     private final NexoraProperties properties;
 
     public record ActiveSession(
             UUID userId,
+            UUID workspaceId,
             String email,
             String name,
             String role,
@@ -44,11 +49,13 @@ public class AuthSessionService {
     public AuthSessionService(
             AuthCryptoService crypto,
             UserRepository userRepo,
+            WorkspaceRepository workspaceRepo,
             AuthSessionRepository sessionRepo,
             AuditLogRepository auditRepo,
             NexoraProperties properties) {
         this.crypto = crypto;
         this.userRepo = userRepo;
+        this.workspaceRepo = workspaceRepo;
         this.sessionRepo = sessionRepo;
         this.auditRepo = auditRepo;
         this.properties = properties;
@@ -90,10 +97,32 @@ public class AuthSessionService {
             return null;
         }
         UserEntity u = userOpt.get();
+        if (u.getWorkspaceId() == null) {
+            WorkspaceEntity ws = createDefaultWorkspaceForUser(u);
+            u.setWorkspaceId(ws.getId());
+            u = userRepo.save(u);
+        }
+
         return new ActiveSession(
-                u.getId(), u.getEmail(), u.getName(), u.getRole(),
+                u.getId(), u.getWorkspaceId(), u.getEmail(), u.getName(), u.getRole(),
                 u.isMfaEnabled(), payload.mfaVerified(), payload.provider(), payload.tid()
         );
+    }
+
+    private WorkspaceEntity createDefaultWorkspaceForUser(UserEntity u) {
+        String firstWord = u.getName().split("\\s+")[0];
+        WorkspaceEntity ws = new WorkspaceEntity();
+        ws.setSlug("ws-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+        ws.setName(firstWord + "'s Workspace");
+        ws.setOrganization("Primary Workspace");
+        ws.setOperatorName(u.getName());
+        ws.setOperatorRole("Workspace Admin");
+        ws.setConnectedSources(List.of());
+        ws.setActiveDivisions(List.of(
+                "context", "developer", "verify", "agents", "workflows",
+                "twin", "security", "data", "operations", "platform"
+        ));
+        return workspaceRepo.save(ws);
     }
 
     public AuthCryptoService.MfaPendingPayload getPendingMfaSession(HttpServletRequest request) {
@@ -126,6 +155,11 @@ public class AuthSessionService {
             boolean mfaVerified,
             HttpServletResponse response,
             Map<String, Object> extras) {
+        if (user.getWorkspaceId() == null) {
+            WorkspaceEntity ws = createDefaultWorkspaceForUser(user);
+            user.setWorkspaceId(ws.getId());
+        }
+
         String tid = UUID.randomUUID().toString();
         String jwt = crypto.signSessionJwt(new AuthCryptoService.SessionPayload(
                 user.getId().toString(),
@@ -152,6 +186,7 @@ public class AuthSessionService {
 
         Map<String, Object> userDto = new LinkedHashMap<>();
         userDto.put("id", user.getId().toString());
+        userDto.put("workspaceId", user.getWorkspaceId().toString());
         userDto.put("email", user.getEmail());
         userDto.put("name", user.getName());
         userDto.put("role", user.getRole());
@@ -206,8 +241,9 @@ public class AuthSessionService {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
-    public void recordAuthAudit(String division, String action, String actor, Map<String, Object> metadata) {
+    public void recordAuthAudit(UUID workspaceId, String division, String action, String actor, Map<String, Object> metadata) {
         AuditLogEntity log = new AuditLogEntity();
+        log.setWorkspaceId(workspaceId);
         log.setDivision(division == null || division.isBlank() ? "Auth & Security" : division);
         log.setAction(action);
         log.setActor(actor);

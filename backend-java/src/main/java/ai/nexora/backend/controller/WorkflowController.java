@@ -46,20 +46,23 @@ public class WorkflowController {
 
     @GetMapping
     public Map<String, Object> listWorkflows(HttpServletRequest request) {
-        sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
         DatabaseHealthService.HealthStatus health = healthService.check();
         if (!health.connected()) {
             return Map.of("persisted", false, "health", health.toMap(), "workflows", List.of(), "runs", List.of());
         }
-        WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
+        WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
         List<WorkflowEntity> wfs = workflowRepo.findTop20ByWorkspaceIdOrderByCreatedAtDesc(ws.getId());
-        List<WorkflowRunEntity> runs = runRepo.findTop20ByOrderByExecutedAtDesc();
+        List<UUID> wfIds = wfs.stream().map(WorkflowEntity::getId).toList();
+        List<WorkflowRunEntity> runs = wfIds.isEmpty()
+                ? List.of()
+                : runRepo.findTop20ByWorkflowIdInOrderByExecutedAtDesc(wfIds);
         return Map.of("persisted", true, "health", health.toMap(), "workflows", wfs, "runs", runs);
     }
 
     @PostMapping
     public Map<String, Object> handleWorkflowAction(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        sessionService.requireSession(request, "admin", "developer");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         String action = body.get("action") instanceof String s ? s.trim() : "";
         List<Map<String, Object>> nodes = parseNodes(body.get("nodes"));
 
@@ -80,7 +83,7 @@ public class WorkflowController {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, health.message());
             }
 
-            WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
+            WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
             WorkflowEntity wf = new WorkflowEntity();
             wf.setWorkspaceId(ws.getId());
             wf.setName(name);
@@ -91,12 +94,11 @@ public class WorkflowController {
             wf = workflowRepo.save(wf);
 
             workspaceService.recordAudit(ws.getId(), "FlowPilot",
-                    "Created workflow \"" + name + "\"", ws.getOperatorName(), Map.of());
+                    "Created workflow \"" + name + "\"", session.name(), Map.of());
 
             return Map.of("persisted", true, "workflow", wf);
         }
 
-        // action == "run"
         String workflowName = body.get("workflowName") instanceof String s ? s.trim() : "Workflow";
         String workflowIdStr = body.get("workflowId") instanceof String s ? s.trim() : "";
         long start = System.currentTimeMillis();
@@ -108,26 +110,29 @@ public class WorkflowController {
             String label = String.valueOf(node.getOrDefault("label", "Step"));
             String division = String.valueOf(node.getOrDefault("division", "FlowPilot"));
             logs.add("[" + stamp + "] Step " + (i + 1) + "/" + nodes.size()
-                    + " (" + label + " · " + division + ") -> Executed cleanly (Java Engine).");
+                    + " (" + label + " · " + division + ") -> Executed cleanly.");
         }
         int durationMs = (int) Math.max(12L, System.currentTimeMillis() - start);
 
         if (health.connected() && !workflowIdStr.isEmpty()) {
             try {
                 UUID wfId = UUID.fromString(workflowIdStr);
-                WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
-                WorkflowRunEntity run = new WorkflowRunEntity();
-                run.setWorkflowId(wfId);
-                run.setStatus("Completed");
-                run.setDurationMs(durationMs);
-                run.setLogs(logs);
-                run = runRepo.save(run);
+                WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
+                WorkflowEntity wf = workflowRepo.findById(wfId).orElse(null);
+                if (wf != null && wf.getWorkspaceId().equals(ws.getId())) {
+                    WorkflowRunEntity run = new WorkflowRunEntity();
+                    run.setWorkflowId(wfId);
+                    run.setStatus("Completed");
+                    run.setDurationMs(durationMs);
+                    run.setLogs(logs);
+                    run = runRepo.save(run);
 
-                workspaceService.recordAudit(ws.getId(), "FlowPilot",
-                        "Executed workflow \"" + workflowName + "\"", ws.getOperatorName(),
-                        Map.of("durationMs", durationMs));
+                    workspaceService.recordAudit(ws.getId(), "FlowPilot",
+                            "Executed workflow \"" + workflowName + "\"", session.name(),
+                            Map.of("durationMs", durationMs));
 
-                return Map.of("persisted", true, "run", run);
+                    return Map.of("persisted", true, "run", run);
+                }
             } catch (Exception ignored) {}
         }
 

@@ -22,7 +22,7 @@ type PasswordStep = "credentials" | "otp_sent";
 
 const ERROR_MESSAGES: Record<string, string> = {
   provider_unconfigured:
-    "OAuth client keys for that provider are not added in .env.local yet. Use Email + Password or Email OTP first.",
+    "Single Sign-On for that provider is not enabled yet. Use Email + Password, Email OTP, or Google.",
   oauth_state: "OAuth verification state expired or did not match. Try again.",
   oauth_token: "OAuth token exchange failed with the provider.",
   oauth_profile: "Could not read profile info from the OAuth provider.",
@@ -308,8 +308,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
               {mfaRequired
                 ? "Enter the 6-digit code from your authenticator app or a backup recovery code."
                 : mode === "signup"
-                ? "Email OTP verification is required to activate your account. The first user becomes Workspace Admin."
-                : "Enter your password — a 6-digit Email OTP verifies every sign-in."}
+                ? "Verify your email with a 6-digit OTP or continue with Google to launch your workspace."
+                : "Sign in with your password + Email OTP, Email OTP, or Google."}
             </p>
           </div>
 
@@ -367,13 +367,26 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
             ) : (
               <>
                 {mode === "login" && (
-                  <div className="grid grid-cols-3 gap-1 rounded-md border border-line bg-subtle p-1">
+                  <div
+                    className={`grid gap-1 rounded-md border border-line bg-subtle p-1 ${
+                      providers?.oauth.oidc ||
+                      (providers?.samlConnections?.length ?? 0) > 0
+                        ? "grid-cols-3"
+                        : "grid-cols-2"
+                    }`}
+                  >
                     {(
                       [
                         { id: "password", label: "Password + OTP" },
                         { id: "otp", label: "Email OTP" },
-                        { id: "sso", label: "SAML / SSO" },
-                      ] as const
+                        ...(providers?.oauth.oidc ||
+                        (providers?.samlConnections?.length ?? 0) > 0
+                          ? [{ id: "sso", label: "SAML / SSO" }]
+                          : []),
+                      ] as Array<{
+                        id: "password" | "otp" | "sso";
+                        label: string;
+                      }>
                     ).map((item) => (
                       <button
                         key={item.id}
@@ -758,77 +771,103 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       </Button>
                     </form>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = new URL(
-                          "/api/auth/oauth/oidc",
-                          window.location.origin
-                        );
-                        window.location.assign(target.toString());
-                      }}
-                      className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
-                    >
-                      <Key size={15} aria-hidden="true" />
-                      <span>
-                        Continue with {providers?.oauth.oidcName ?? "Enterprise OIDC"}
-                      </span>
-                    </button>
+                    {providers?.oauth.oidc && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = new URL(
+                            "/api/auth/oauth/oidc",
+                            window.location.origin
+                          );
+                          window.location.assign(target.toString());
+                        }}
+                        className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                      >
+                        <Key size={15} aria-hidden="true" />
+                        <span>
+                          Continue with {providers.oauth.oidcName || "Enterprise OIDC"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 )}
 
-                {mode === "login" && (
+                {(providers?.oauth.google ||
+                  providers?.oauth.github ||
+                  providers?.oauth.microsoft) && (
                   <div className="space-y-2.5 border-t border-line-subtle pt-4">
                     <div className="flex items-center justify-between text-[11px] text-ink-muted">
-                      <span>Single Sign-On Providers</span>
-                      <span>Configure keys in .env.local</span>
+                      <span>Or continue with</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = new URL(
-                            "/api/auth/oauth/google",
-                            window.location.origin
-                          );
-                          window.location.assign(target.toString());
-                        }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
-                      >
-                        <GoogleLogo size={15} aria-hidden="true" />
-                        <span>Google</span>
-                        {providers?.oauth.google && (
-                          <StatusBadge tone="verified" label="On" className="hidden" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = new URL(
-                            "/api/auth/oauth/github",
-                            window.location.origin
-                          );
-                          window.location.assign(target.toString());
-                        }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
-                      >
-                        <GithubLogo size={15} aria-hidden="true" />
-                        <span>GitHub</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = new URL(
-                            "/api/auth/oauth/microsoft",
-                            window.location.origin
-                          );
-                          window.location.assign(target.toString());
-                        }}
-                        className="flex h-9 items-center justify-center gap-1.5 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
-                      >
-                        <WindowsLogo size={15} aria-hidden="true" />
-                        <span>Microsoft</span>
-                      </button>
+                    <div
+                      className={`grid gap-2 ${
+                        [
+                          providers?.oauth.google,
+                          providers?.oauth.github,
+                          providers?.oauth.microsoft,
+                        ].filter(Boolean).length === 1
+                          ? "grid-cols-1"
+                          : [
+                              providers?.oauth.google,
+                              providers?.oauth.github,
+                              providers?.oauth.microsoft,
+                            ].filter(Boolean).length === 2
+                          ? "grid-cols-2"
+                          : "grid-cols-3"
+                      }`}
+                    >
+                      {providers?.oauth.google && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = new URL(
+                              "/api/auth/oauth/google",
+                              window.location.origin
+                            );
+                            window.location.assign(target.toString());
+                          }}
+                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                        >
+                          <GoogleLogo size={15} aria-hidden="true" />
+                          <span>
+                            {mode === "signup"
+                              ? "Sign up with Google"
+                              : "Continue with Google"}
+                          </span>
+                        </button>
+                      )}
+                      {providers?.oauth.github && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = new URL(
+                              "/api/auth/oauth/github",
+                              window.location.origin
+                            );
+                            window.location.assign(target.toString());
+                          }}
+                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                        >
+                          <GithubLogo size={15} aria-hidden="true" />
+                          <span>GitHub</span>
+                        </button>
+                      )}
+                      {providers?.oauth.microsoft && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = new URL(
+                              "/api/auth/oauth/microsoft",
+                              window.location.origin
+                            );
+                            window.location.assign(target.toString());
+                          }}
+                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                        >
+                          <WindowsLogo size={15} aria-hidden="true" />
+                          <span>Microsoft</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

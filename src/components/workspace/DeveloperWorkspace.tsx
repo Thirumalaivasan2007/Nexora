@@ -42,7 +42,9 @@ function decodeJwtSegment(segment: string): string {
 
 export function DeveloperWorkspace() {
   const [tab, setTab] = useState<DevTab>("scanner");
-  const [scanDir, setScanDir] = useState("src");
+  const [scanDir, setScanDir] = useState("");
+  const [scanCode, setScanCode] = useState("");
+  const [scanPersist, setScanPersist] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<LiveRepoScan | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -56,8 +58,9 @@ export function DeveloperWorkspace() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          directory: scanDir.trim() || "src",
-          persistToContext: false,
+          filename: scanDir.trim() || "workspace-snippet.ts",
+          code: scanCode,
+          persistToContext: scanPersist,
         }),
       });
       const data = (await res.json()) as {
@@ -65,7 +68,7 @@ export function DeveloperWorkspace() {
         error?: string;
       };
       if (!res.ok || !data.scan) {
-        setScanError(data.error || "Unable to scan directory.");
+        setScanError(data.error || "Unable to analyze workspace artifacts.");
       } else {
         setScanResult(data.scan);
       }
@@ -249,29 +252,56 @@ export function DeveloperWorkspace() {
       {tab === "scanner" && (
         <div className="space-y-5">
           <Panel padded>
-            <form
-              onSubmit={runLiveScan}
-              className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end"
-            >
-              <div className="flex-1">
+            <form onSubmit={runLiveScan} className="space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+                <div className="flex-1">
+                  <label
+                    htmlFor="scan-dir-input"
+                    className="block text-xs font-semibold text-ink mb-1"
+                  >
+                    Artifact Filename (leave code empty below to scan all ContextOS docs in your workspace)
+                  </label>
+                  <input
+                    id="scan-dir-input"
+                    type="text"
+                    value={scanDir}
+                    onChange={(e) => setScanDir(e.target.value)}
+                    placeholder="e.g. auth-service.ts"
+                    className="h-9 w-full rounded-md border border-line bg-canvas px-3 font-mono text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+                <Button type="submit" variant="primary" size="md" loading={scanning}>
+                  <FolderOpen size={15} aria-hidden="true" />
+                  <span>Analyze Workspace</span>
+                </Button>
+              </div>
+              <div>
                 <label
-                  htmlFor="scan-dir-input"
-                  className="block text-xs font-semibold text-ink mb-1"
+                  htmlFor="scan-code-input"
+                  className="block text-xs font-medium text-ink-secondary mb-1"
                 >
-                  Scan Real Workspace Directory (relative to workspace root)
+                  Optional Code / Config Snippet to Analyze
                 </label>
-                <input
-                  id="scan-dir-input"
-                  type="text"
-                  value={scanDir}
-                  onChange={(e) => setScanDir(e.target.value)}
-                  className="h-9 w-full rounded-md border border-line bg-canvas px-3 font-mono text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                <textarea
+                  id="scan-code-input"
+                  rows={4}
+                  value={scanCode}
+                  onChange={(e) => setScanCode(e.target.value)}
+                  placeholder="Paste TypeScript, Java, Python, or config snippet here — or leave empty to scan your existing workspace ContextOS documents."
+                  className="w-full rounded-md border border-line bg-canvas p-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               </div>
-              <Button type="submit" variant="primary" size="md" loading={scanning}>
-                <FolderOpen size={15} aria-hidden="true" />
-                <span>Analyze Real Files</span>
-              </Button>
+              {scanCode.trim().length > 0 && (
+                <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={scanPersist}
+                    onChange={(e) => setScanPersist(e.target.checked)}
+                    className="rounded border-line"
+                  />
+                  <span>Also save analyzed snippet to Workspace ContextOS</span>
+                </label>
+              )}
             </form>
             {scanError && (
               <p className="mt-2 text-xs text-[var(--status-danger)]">{scanError}</p>
@@ -280,7 +310,7 @@ export function DeveloperWorkspace() {
 
           {!scanResult ? (
             <Panel padded className="text-center text-xs text-ink-muted py-10">
-              Click <strong className="text-ink">Analyze Real Files</strong> to scan real TypeScript/JavaScript source files, imports, line counts, API handlers, and secret patterns.
+              Click <strong className="text-ink">Analyze Workspace</strong> to scan your workspace ContextOS code and technical documents for imports, API endpoints, and secret patterns.
             </Panel>
           ) : (
             <Panel>
@@ -339,7 +369,7 @@ export function DeveloperWorkspace() {
             <div className="p-5">
               {!scanResult ? (
                 <div className="text-xs text-ink-muted">
-                  Run <strong className="text-ink">Analyze Real Files</strong> in Live Repo Scanner to populate real routes.
+                  Run <strong className="text-ink">Analyze Workspace</strong> in Live Repo Scanner to inspect API endpoints across your artifacts.
                 </div>
               ) : scanResult.routeHandlers.length === 0 ? (
                 <div className="text-xs text-ink-muted">

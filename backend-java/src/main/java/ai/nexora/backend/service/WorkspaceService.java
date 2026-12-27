@@ -2,8 +2,10 @@ package ai.nexora.backend.service;
 
 import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.AuditLogEntity;
+import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.AuditLogRepository;
+import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.repository.WorkspaceRepository;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -22,9 +24,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class WorkspaceService {
-    public static final String DEFAULT_SLUG = "default-workspace";
-
     private final WorkspaceRepository workspaceRepo;
+    private final UserRepository userRepo;
     private final AuditLogRepository auditRepo;
     private final NexoraProperties properties;
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -42,41 +43,69 @@ public class WorkspaceService {
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepo,
+            UserRepository userRepo,
             AuditLogRepository auditRepo,
             NexoraProperties properties) {
         this.workspaceRepo = workspaceRepo;
+        this.userRepo = userRepo;
         this.auditRepo = auditRepo;
         this.properties = properties;
     }
 
-    public WorkspaceEntity getOrCreateWorkspace(WorkspaceUpdate update) {
-        Optional<WorkspaceEntity> existingOpt = workspaceRepo.findBySlug(DEFAULT_SLUG);
-        if (existingOpt.isPresent()) {
-            WorkspaceEntity ws = existingOpt.get();
-            if (update != null) {
-                if (update.name() != null) ws.setName(update.name());
-                if (update.organization() != null) ws.setOrganization(update.organization());
-                if (update.operatorName() != null) ws.setOperatorName(update.operatorName());
-                if (update.operatorRole() != null) ws.setOperatorRole(update.operatorRole());
-                if (update.connectedSources() != null) ws.setConnectedSources(update.connectedSources());
-                if (update.activeDivisions() != null) ws.setActiveDivisions(update.activeDivisions());
-                ws.setUpdatedAt(OffsetDateTime.now());
-                return workspaceRepo.save(ws);
-            }
-            return ws;
-        }
+    public WorkspaceEntity createWorkspaceForOwner(String ownerName, String email) {
+        String cleanName = (ownerName != null && !ownerName.isBlank()) ? ownerName.trim() : "My";
+        String firstWord = cleanName.split("\\s+")[0];
+        String domain = (email != null && email.contains("@"))
+                ? email.substring(email.indexOf('@') + 1).toLowerCase()
+                : "Personal Workspace";
+        String org = (domain.equals("gmail.com") || domain.equals("outlook.com") || domain.equals("yahoo.com"))
+                ? cleanName + " Team"
+                : domain;
 
         WorkspaceEntity ws = new WorkspaceEntity();
-        ws.setSlug(DEFAULT_SLUG);
-        ws.setName(update != null && update.name() != null ? update.name() : "NEXORA Enterprise Workspace");
-        ws.setOrganization(update != null && update.organization() != null ? update.organization() : "Primary Organization");
-        ws.setOperatorName(update != null && update.operatorName() != null ? update.operatorName() : "Workspace Owner");
-        ws.setOperatorRole(update != null && update.operatorRole() != null ? update.operatorRole() : "Principal Architect");
-        ws.setConnectedSources(update != null && update.connectedSources() != null
-                ? update.connectedSources() : List.of("src/"));
-        ws.setActiveDivisions(update != null && update.activeDivisions() != null
-                ? update.activeDivisions() : List.of("context", "developer", "verify", "agents", "workflows"));
+        ws.setSlug("ws-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+        ws.setName(firstWord + "'s Workspace");
+        ws.setOrganization(org);
+        ws.setOperatorName(cleanName);
+        ws.setOperatorRole("Workspace Admin");
+        ws.setConnectedSources(List.of());
+        ws.setActiveDivisions(List.of(
+                "context", "developer", "verify", "agents", "workflows",
+                "twin", "security", "data", "operations", "platform"
+        ));
         return workspaceRepo.save(ws);
+    }
+
+    public WorkspaceEntity getWorkspaceForSession(AuthSessionService.ActiveSession session, WorkspaceUpdate update) {
+        WorkspaceEntity ws = null;
+        if (session.workspaceId() != null) {
+            Optional<WorkspaceEntity> opt = workspaceRepo.findById(session.workspaceId());
+            if (opt.isPresent()) {
+                ws = opt.get();
+            }
+        }
+
+        if (ws == null) {
+            ws = createWorkspaceForOwner(session.name(), session.email());
+            Optional<UserEntity> userOpt = userRepo.findById(session.userId());
+            if (userOpt.isPresent()) {
+                UserEntity u = userOpt.get();
+                u.setWorkspaceId(ws.getId());
+                userRepo.save(u);
+            }
+        }
+
+        if (update != null) {
+            if (update.name() != null && !update.name().isBlank()) ws.setName(update.name());
+            if (update.organization() != null && !update.organization().isBlank()) ws.setOrganization(update.organization());
+            if (update.operatorName() != null && !update.operatorName().isBlank()) ws.setOperatorName(update.operatorName());
+            if (update.operatorRole() != null && !update.operatorRole().isBlank()) ws.setOperatorRole(update.operatorRole());
+            if (update.connectedSources() != null) ws.setConnectedSources(update.connectedSources());
+            if (update.activeDivisions() != null) ws.setActiveDivisions(update.activeDivisions());
+            ws.setUpdatedAt(OffsetDateTime.now());
+            ws = workspaceRepo.save(ws);
+        }
+        return ws;
     }
 
     public void recordAudit(UUID workspaceId, String division, String action, String actor, Map<String, Object> metadata) {
@@ -89,8 +118,9 @@ public class WorkspaceService {
         auditRepo.save(log);
     }
 
-    public List<AuditLogEntity> getRecentAudits(int limit) {
-        return auditRepo.findAllByOrderByCreatedAtDesc(PageRequest.of(0, limit));
+    public List<AuditLogEntity> getRecentAudits(UUID workspaceId, int limit) {
+        if (workspaceId == null) return List.of();
+        return auditRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId, PageRequest.of(0, limit));
     }
 
     public String uploadToSupabaseBucket(String slug, String title, String content) {

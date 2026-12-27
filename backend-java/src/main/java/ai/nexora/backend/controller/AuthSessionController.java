@@ -56,7 +56,11 @@ public class AuthSessionController {
         String oidcName = EnvBootstrap.get("OIDC_DISPLAY_NAME");
         oauthMap.put("oidcName", oidcName.isBlank() ? "Enterprise OIDC" : oidcName);
 
-        List<Map<String, Object>> samlConnections = samlRepo.findAllByOrderByCreatedAtDesc().stream()
+        List<SamlConnectionEntity> rawSaml = session != null && session.workspaceId() != null
+                ? samlRepo.findByWorkspaceIdOrderByCreatedAtDesc(session.workspaceId())
+                : samlRepo.findAllByOrderByCreatedAtDesc();
+
+        List<Map<String, Object>> samlConnections = rawSaml.stream()
                 .filter(SamlConnectionEntity::isActive)
                 .map(s -> {
                     Map<String, Object> m = new LinkedHashMap<>();
@@ -93,7 +97,7 @@ public class AuthSessionController {
                 s.setRevokedAt(OffsetDateTime.now());
                 sessionRepo.save(s);
             });
-            sessionService.recordAuthAudit("Auth & Security", "Signed out", session.email(), Map.of());
+            sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security", "Signed out", session.email(), Map.of());
         }
         sessionService.deleteCookie(response, AuthCryptoService.SESSION_COOKIE);
         sessionService.deleteCookie(response, AuthCryptoService.MFA_PENDING_COOKIE);

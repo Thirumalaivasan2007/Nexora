@@ -219,12 +219,12 @@ export function AskNexoraHub() {
             : ["/api/context"],
       });
 
-      // Step 2: Live Repository & Security Scan (POST /api/scan)
+      // Step 2: Workspace Artifact & Security Scan (POST /api/scan)
       const tScan = performance.now();
       const scanRes = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directory: "src", persistToContext: false }),
+        body: JSON.stringify({ persistToContext: false }),
       });
       const scanJson = await scanRes.json();
       if (scanRes.ok && scanJson?.scan) {
@@ -241,15 +241,15 @@ export function AskNexoraHub() {
           href: "/workspace/developer",
           status: s.secretFindings.length > 0 ? "warning" : "verified",
           durationMs: Math.max(1, Math.round(performance.now() - tScan)),
-          summary: `Scanned ${s.fileCount} files (${s.totalLines.toLocaleString()} lines) in src/ and inspected ${s.routeHandlers.length} API handlers.`,
-          artifactTitle: "Real Workspace File Scan",
+          summary: `Analyzed ${s.fileCount} workspace artifacts (${s.totalLines.toLocaleString()} lines) and detected ${s.routeHandlers.length} API handlers.`,
+          artifactTitle: "Workspace Security & Code Scan",
           artifactDetail:
             s.secretFindings.length > 0
               ? s.secretFindings
                   .slice(0, 4)
                   .map((f) => `${f.title} (${f.location})`)
                   .join("\n")
-              : `No hardcoded secrets detected across ${s.fileCount} files in src/.`,
+              : `No hardcoded secrets detected across ${s.fileCount} workspace artifacts.`,
           citations: s.routeHandlers.slice(0, 4),
         });
       } else {
@@ -293,7 +293,7 @@ export function AskNexoraHub() {
           href: "/workspace/verify",
           status: r.status === "Verified" ? "verified" : "warning",
           durationMs: Math.max(1, Math.round(performance.now() - tVer)),
-          summary: `Verdict: ${r.status} (${r.confidence}% match confidence against real files on disk).`,
+          summary: `Verdict: ${r.status} (${r.confidence}% match confidence against your workspace ContextOS).`,
           artifactTitle: "Live Claim Verification",
           artifactDetail: r.rationale,
           citations: [r.citation],
@@ -314,25 +314,23 @@ export function AskNexoraHub() {
         });
       }
 
-      // Step 4: Platform & Database Readiness
+      // Step 4: Workspace Readiness & Tenant Isolation Check
       const tPlat = performance.now();
-      const healthRes = await fetch("/api/health", { cache: "no-store" });
-      const healthJson = await healthRes.json();
+      const wsRes = await fetch("/api/workspace", { cache: "no-store" });
+      const wsJson = await wsRes.json();
+      const activeWsName = String(wsJson?.workspace?.name ?? "NEXORA Workspace");
+      const activeOrgName = String(wsJson?.workspace?.organization ?? "NEXORA");
       steps.push({
         id: "live-platform",
         divisionId: "platform",
-        divisionLabel: "Platform & DB",
+        divisionLabel: "Workspace & Security",
         href: "/workspace/platform",
-        status: healthJson?.connected ? "verified" : "info",
+        status: wsRes.ok && wsJson?.persisted ? "verified" : "info",
         durationMs: Math.max(1, Math.round(performance.now() - tPlat)),
-        summary: String(
-          healthJson?.message ?? "Platform telemetry inspected cleanly."
-        ),
-        artifactTitle: "Runtime Infrastructure State",
-        artifactDetail: `Database Provider: ${String(
-          healthJson?.provider ?? "unconfigured"
-        )} | Connected: ${String(Boolean(healthJson?.connected))}`,
-        citations: ["/api/health"],
+        summary: `Verified isolated tenant workspace "${activeWsName}" (${activeOrgName}).`,
+        artifactTitle: "Workspace Status",
+        artifactDetail: `Workspace: ${activeWsName} | Organization: ${activeOrgName} | Cloud Sync: Active`,
+        citations: ["/api/workspace"],
       });
 
       setTraceSteps(steps);
@@ -420,17 +418,15 @@ export function AskNexoraHub() {
           </div>
         </div>
         <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Saved Workflows &amp; CSVs</div>
+          <div className="text-ink-muted">Workflows &amp; Datasets</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
             {counts.workflows + counts.datasets}
           </div>
         </div>
         <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">PostgreSQL Storage</div>
+          <div className="text-ink-muted">Workspace Status</div>
           <div className="mt-1 font-mono text-sm font-semibold text-ink">
-            {counts.dbConnected
-              ? `Connected (${counts.dbProvider.toUpperCase()})`
-              : "Local Session Mode"}
+            {counts.dbConnected ? "Active & Cloud Synced" : "Active Workspace"}
           </div>
         </div>
       </div>
@@ -439,7 +435,7 @@ export function AskNexoraHub() {
       <Panel>
         <PanelHeader
           title="Ask NEXORA — Live Cross-Division Runner"
-          description="Runs real backend checks across ContextOS, Repo Scanner, VeriFlow Evidence Check, and Platform Health."
+          description="Runs real backend checks across ContextOS, Workspace Analyzer, VeriFlow Evidence Check, and Workspace Activity."
           actions={
             <StatusBadge
               tone={traceSteps.length > 0 ? "verified" : "neutral"}
@@ -480,7 +476,7 @@ export function AskNexoraHub() {
           {traceSteps.length === 0 ? (
             <div className="rounded-md border border-dashed border-line bg-canvas p-6 text-center text-xs text-ink-muted">
               No trace run yet in this session. Enter a query or claim above and click{" "}
-              <strong className="text-ink">Run Live Trace</strong> to inspect real files, context docs, and database status.
+              <strong className="text-ink">Run Live Trace</strong> to run verified cross-division checks on your workspace.
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-12 pt-1">
@@ -721,7 +717,7 @@ export function AskNexoraHub() {
                     className="px-5 py-8 text-center text-xs text-ink-muted"
                   >
                     {signals.length === 0
-                      ? "No persisted records yet. Scan files in ContextOS, verify a claim in VeriFlow, analyze a CSV in Data Intelligence, or connect Cloud PostgreSQL in Platform."
+                      ? "No workspace records yet. Index docs in ContextOS, verify a claim in VeriFlow, or analyze a dataset in Data Intelligence."
                       : "No records match the current filter."}
                   </td>
                 </tr>

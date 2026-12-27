@@ -51,7 +51,7 @@ interface SamlConnection {
 }
 
 export function SecurityAccessPanel() {
-  const { user, providers, refreshAuth } = useAuth();
+  const { user, refreshAuth } = useAuth();
   const isAdmin = user?.role === "admin";
 
   // MFA Setup State
@@ -503,34 +503,6 @@ export function SecurityAccessPanel() {
         </div>
       </Panel>
 
-      {/* OAuth Providers Status */}
-      <Panel>
-        <PanelHeader
-          title="Login Providers & Identity Integrations"
-          description="Email OTP + Password verification, and TOTP 2FA work right away; OAuth providers activate automatically when keys are set in .env.local."
-        />
-        <div className="p-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
-          {[
-            { name: "Password + Email OTP", ready: true },
-            { name: "Email 6-Digit OTP", ready: true },
-            { name: "Google OAuth", ready: Boolean(providers?.oauth.google) },
-            { name: "GitHub OAuth", ready: Boolean(providers?.oauth.github) },
-            { name: "Microsoft Entra", ready: Boolean(providers?.oauth.microsoft) },
-          ].map((p) => (
-            <div
-              key={p.name}
-              className="flex items-center justify-between rounded-md border border-line bg-canvas px-3 py-2.5"
-            >
-              <span className="font-medium text-ink">{p.name}</span>
-              <StatusBadge
-                tone={p.ready ? "verified" : "neutral"}
-                label={p.ready ? "Ready" : "Add Keys"}
-              />
-            </div>
-          ))}
-        </div>
-      </Panel>
-
       {/* Team Members & RBAC (Admin Only Invite with Inviter OTP -> Pending until Invitee OK) */}
       <Panel>
         <PanelHeader
@@ -822,11 +794,11 @@ export function SecurityAccessPanel() {
         )}
       </Panel>
 
-      {/* Free Enterprise SAML 2.0 SSO Configuration */}
+      {/* Enterprise SAML 2.0 SSO Configuration */}
       <Panel>
         <PanelHeader
-          title="Free Enterprise SAML 2.0 SSO (Okta / Entra ID / Google SAML / Keycloak)"
-          description="Self-hosted SAML 2.0 Service Provider built directly into NEXORA — zero monthly SAML fee."
+          title="Enterprise SAML 2.0 Single Sign-On"
+          description="Connect Okta, Microsoft Entra ID, Google Workspace, or Keycloak to your workspace."
         />
         <div className="p-5 space-y-5 text-xs">
           <div className="grid gap-3 sm:grid-cols-2">

@@ -9,5 +9,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface InvitationRepository extends JpaRepository<InvitationEntity, UUID> {
     Optional<InvitationEntity> findByToken(String token);
     List<InvitationEntity> findByEmailIgnoreCaseAndStatus(String email, String status);
-    List<InvitationEntity> findTop100ByOrderByCreatedAtDesc();
+    List<InvitationEntity> findTop100ByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
 }

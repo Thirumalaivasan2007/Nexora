@@ -46,19 +46,19 @@ public class VerifyController {
 
     @GetMapping
     public Map<String, Object> listClaims(HttpServletRequest request) {
-        sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
         DatabaseHealthService.HealthStatus health = healthService.check();
         if (!health.connected()) {
             return Map.of("persisted", false, "health", health.toMap(), "claims", List.of());
         }
-        WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
+        WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
         List<VerificationClaimEntity> claims = claimRepo.findTop50ByWorkspaceIdOrderByCreatedAtDesc(ws.getId());
         return Map.of("persisted", true, "health", health.toMap(), "claims", claims);
     }
 
     @PostMapping
     public Map<String, Object> verifyClaim(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        sessionService.requireSession(request, "admin", "developer");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         String claim = body.get("claim") instanceof String s ? s.trim() : "";
         String sourceDoc = body.get("sourceDoc") instanceof String s && !s.isBlank()
                 ? s.trim() : "Custom Verification Input";
@@ -73,7 +73,7 @@ public class VerifyController {
 
         if (health.connected()) {
             try {
-                ws = workspaceService.getOrCreateWorkspace(null);
+                ws = workspaceService.getWorkspaceForSession(session, null);
                 docsForCheck = docRepo.findTop30ByWorkspaceIdOrderByCreatedAtDesc(ws.getId()).stream()
                         .map(d -> new AnalyzersService.ClaimDoc(d.getTitle(), d.getContent()))
                         .toList();
@@ -96,7 +96,7 @@ public class VerifyController {
 
                 workspaceService.recordAudit(ws.getId(), "VeriFlow",
                         "Verified claim (" + verified.status() + ", " + verified.confidence() + "%)",
-                        ws.getOperatorName(),
+                        session.name(),
                         Map.of("citation", verified.citation()));
 
                 return Map.of("persisted", true, "result", entity, "health", health.toMap());

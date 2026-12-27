@@ -9,11 +9,11 @@ import ai.nexora.backend.service.AnalyzersService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.DatabaseHealthService;
 import ai.nexora.backend.service.WorkspaceService;
-import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,23 +46,33 @@ public class ScanController {
 
     @PostMapping
     public Map<String, Object> scan(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
-        sessionService.requireSession(request, "admin", "developer");
-        String dir = body != null && body.get("directory") instanceof String s && !s.isBlank() ? s.trim() : "src";
-        boolean persist = body == null || !(body.get("persistToContext") instanceof Boolean b) || b;
-
-        AnalyzersService.RepoScanResult scanResult;
-        try {
-            scanResult = analyzers.scanWorkspaceDirectory(dir);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
+        String customTitle = body != null && body.get("filename") instanceof String s && !s.isBlank()
+                ? s.trim() : "snippet.ts";
+        String customCode = body != null && body.get("code") instanceof String s ? s : "";
+        boolean persist = body != null && body.get("persistToContext") instanceof Boolean b && b;
 
         DatabaseHealthService.HealthStatus health = healthService.check();
+        WorkspaceEntity ws = health.connected() ? workspaceService.getWorkspaceForSession(session, null) : null;
+
+        List<AnalyzersService.CodeArtifactInput> artifacts = new ArrayList<>();
+        String scopeLabel = "Workspace Context Corpus";
+
+        if (!customCode.isBlank()) {
+            artifacts.add(new AnalyzersService.CodeArtifactInput(customTitle, customCode));
+            scopeLabel = customTitle;
+        } else if (ws != null) {
+            List<ContextDocumentEntity> docs = docRepo.findTop50ByWorkspaceIdOrderByCreatedAtDesc(ws.getId());
+            for (ContextDocumentEntity doc : docs) {
+                artifacts.add(new AnalyzersService.CodeArtifactInput(doc.getTitle(), doc.getContent()));
+            }
+        }
+
+        AnalyzersService.RepoScanResult scanResult = analyzers.scanWorkspaceArtifacts(scopeLabel, artifacts);
         boolean persisted = false;
 
-        if (health.connected() && persist) {
+        if (health.connected() && ws != null) {
             try {
-                WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
                 for (AnalyzersService.SecretFinding f : scanResult.secretFindings()) {
                     SecurityFindingEntity entity = new SecurityFindingEntity();
                     entity.setWorkspaceId(ws.getId());
@@ -74,25 +84,26 @@ public class ScanController {
                     findingRepo.save(entity);
                 }
 
-                List<AnalyzersService.ScannedFile> topFiles = scanResult.files().stream().limit(10).toList();
-                for (AnalyzersService.ScannedFile f : topFiles) {
+                if (persist && !customCode.isBlank()) {
                     ContextDocumentEntity doc = new ContextDocumentEntity();
                     doc.setWorkspaceId(ws.getId());
-                    doc.setTitle(f.path());
+                    doc.setTitle(customTitle);
                     doc.setKind("Code");
                     doc.setDivision("Developer Scan");
-                    doc.setContent(f.contentPreview());
-                    doc.setSummary(f.summary());
-                    doc.setTokenEstimate(Math.max(1, Math.round(f.bytes() / 4.0f)));
-                    doc.setByteSize(f.bytes());
+                    doc.setContent(customCode);
+                    doc.setSummary("Analyzed code artifact (" + scanResult.totalLines() + " lines)");
+                    int bytes = customCode.getBytes(StandardCharsets.UTF_8).length;
+                    doc.setTokenEstimate(Math.max(1, Math.round(customCode.length() / 4.0f)));
+                    doc.setByteSize(bytes);
                     doc.setStatus("Indexed");
                     doc.setLinkedNodes(List.of("node-gateway", "node-auth"));
                     docRepo.save(doc);
                 }
 
                 workspaceService.recordAudit(ws.getId(), "Developer & Security",
-                        "Scanned workspace directory \"" + scanResult.scannedDir() + "\"",
-                        ws.getOperatorName(),
+                        "Scanned workspace code (" + scanResult.fileCount() + " artifacts, "
+                                + scanResult.secretFindings().size() + " findings)",
+                        session.name(),
                         Map.of("files", scanResult.fileCount(),
                                "lines", scanResult.totalLines(),
                                "findings", scanResult.secretFindings().size()));

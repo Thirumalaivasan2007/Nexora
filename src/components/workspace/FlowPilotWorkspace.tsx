@@ -165,8 +165,8 @@ export function FlowPilotWorkspace() {
     setNlPrompt("");
     setNotice(
       persistedToDb
-        ? `Workflow "${flowName}" saved to Cloud PostgreSQL.`
-        : `Workflow "${flowName}" compiled in current session (connect DATABASE_URL to save permanently).`
+        ? `Workflow "${flowName}" saved to your workspace.`
+        : `Workflow "${flowName}" compiled in current session.`
     );
   };
 
@@ -236,7 +236,7 @@ export function FlowPilotWorkspace() {
             FlowPilot — Workflow &amp; Automation
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Natural-language workflow creation, visual node execution, and real execution logs persisted to Cloud PostgreSQL.
+            Natural-language workflow creation, visual node execution, and persistent execution logs for your workspace.
           </p>
         </div>
 

@@ -70,8 +70,8 @@ export function VeriFlowWorkspace() {
         setStatusFilter("All");
         setDbModeNotice(
           data.persisted
-            ? "Verified against disk/corpus and saved to Cloud PostgreSQL."
-            : "Verified against real workspace files on disk (add DATABASE_URL to persist)."
+            ? "Verified against your workspace ContextOS corpus and saved."
+            : "Verified against your workspace corpus."
         );
       }
     } finally {

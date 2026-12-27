@@ -4,11 +4,13 @@ import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.OAuthAccountEntity;
 import ai.nexora.backend.domain.SamlConnectionEntity;
 import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.OAuthAccountRepository;
 import ai.nexora.backend.repository.SamlConnectionRepository;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.SamlService;
+import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +35,7 @@ public class SamlController {
     private final SamlService samlService;
     private final SamlConnectionRepository samlRepo;
     private final UserRepository userRepo;
+    private final WorkspaceService workspaceService;
     private final OAuthAccountRepository oauthRepo;
     private final AuthSessionService sessionService;
     private final NexoraProperties properties;
@@ -41,12 +44,14 @@ public class SamlController {
             SamlService samlService,
             SamlConnectionRepository samlRepo,
             UserRepository userRepo,
+            WorkspaceService workspaceService,
             OAuthAccountRepository oauthRepo,
             AuthSessionService sessionService,
             NexoraProperties properties) {
         this.samlService = samlService;
         this.samlRepo = samlRepo;
         this.userRepo = userRepo;
+        this.workspaceService = workspaceService;
         this.oauthRepo = oauthRepo;
         this.sessionService = sessionService;
         this.properties = properties;
@@ -125,12 +130,17 @@ public class SamlController {
 
         UserEntity user;
         if (existingOpt.isEmpty()) {
-            long count = userRepo.count();
+            UUID targetWsId = conn.getWorkspaceId();
+            if (targetWsId == null) {
+                WorkspaceEntity ws = workspaceService.createWorkspaceForOwner(profile.displayName(), profile.email());
+                targetWsId = ws.getId();
+            }
             user = new UserEntity();
+            user.setWorkspaceId(targetWsId);
             user.setEmail(profile.email());
             user.setName(profile.displayName());
             user.setPasswordHash(null);
-            user.setRole(count == 0 ? "admin" : sessionService.normalizeRole(conn.getDefaultRole()));
+            user.setRole(sessionService.normalizeRole(conn.getDefaultRole()));
             user.setEmailVerified(true);
             user.setStatus("active");
             user = userRepo.save(user);
@@ -152,7 +162,7 @@ public class SamlController {
         }
 
         if (user.isMfaEnabled() && user.getMfaSecret() != null) {
-            sessionService.recordAuthAudit("Auth & SSO",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & SSO",
                     "SAML 2.0 (" + conn.getName() + ") verified; awaiting 2FA", user.getEmail(), Map.of());
             sessionService.issueMfaChallenge(user, "saml", response);
             response.sendRedirect(baseUrl + "/login?step=mfa");
@@ -160,26 +170,27 @@ public class SamlController {
         }
 
         sessionService.issueFullSession(user, "saml", true, response, null);
-        sessionService.recordAuthAudit("Auth & SSO",
+        sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & SSO",
                 "Signed in via SAML 2.0 (" + conn.getName() + ")", user.getEmail(), Map.of());
         response.sendRedirect(baseUrl + "/workspace");
     }
 
     @GetMapping("/connections")
     public Map<String, Object> listConnections(HttpServletRequest request) {
-        sessionService.requireSession(request, "admin");
-        List<Map<String, Object>> list = samlRepo.findAllByOrderByCreatedAtDesc().stream().map(c -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", c.getId().toString());
-            m.put("name", c.getName());
-            m.put("domain", c.getDomain());
-            m.put("idpEntityId", c.getIdpEntityId());
-            m.put("ssoUrl", c.getSsoUrl());
-            m.put("defaultRole", sessionService.normalizeRole(c.getDefaultRole()));
-            m.put("active", c.isActive());
-            m.put("certificatePreview", c.getCertificatePem().substring(0, Math.min(38, c.getCertificatePem().length())) + "...");
-            return m;
-        }).toList();
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
+        List<Map<String, Object>> list = samlRepo.findByWorkspaceIdOrderByCreatedAtDesc(session.workspaceId())
+                .stream().map(c -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", c.getId().toString());
+                    m.put("name", c.getName());
+                    m.put("domain", c.getDomain());
+                    m.put("idpEntityId", c.getIdpEntityId());
+                    m.put("ssoUrl", c.getSsoUrl());
+                    m.put("defaultRole", sessionService.normalizeRole(c.getDefaultRole()));
+                    m.put("active", c.isActive());
+                    m.put("certificatePreview", c.getCertificatePem().substring(0, Math.min(38, c.getCertificatePem().length())) + "...");
+                    return m;
+                }).toList();
         return Map.of("connections", list);
     }
 
@@ -201,6 +212,7 @@ public class SamlController {
         }
 
         SamlConnectionEntity conn = new SamlConnectionEntity();
+        conn.setWorkspaceId(session.workspaceId());
         conn.setName(name);
         conn.setDomain(domain);
         conn.setIdpEntityId(idpEntityId);
@@ -210,7 +222,7 @@ public class SamlController {
         conn.setActive(true);
         conn = samlRepo.save(conn);
 
-        sessionService.recordAuthAudit("Auth & SSO",
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & SSO",
                 "Configured SAML 2.0 IdP \"" + conn.getName() + "\" (" + conn.getDomain() + ")",
                 session.email(), Map.of());
 
@@ -231,12 +243,21 @@ public class SamlController {
         if (id == null || id.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Connection id required.");
         }
+        UUID connId;
         try {
-            samlRepo.deleteById(UUID.fromString(id.trim()));
+            connId = UUID.fromString(id.trim());
         } catch (IllegalArgumentException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid connection id.");
         }
-        sessionService.recordAuthAudit("Auth & SSO",
+
+        SamlConnectionEntity conn = samlRepo.findById(connId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "SAML connection not found."));
+        if (conn.getWorkspaceId() == null || !conn.getWorkspaceId().equals(session.workspaceId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "SAML connection does not belong to this workspace.");
+        }
+
+        samlRepo.deleteById(connId);
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & SSO",
                 "Removed SAML 2.0 connection " + id, session.email(), Map.of());
         return Map.of("ok", true);
     }

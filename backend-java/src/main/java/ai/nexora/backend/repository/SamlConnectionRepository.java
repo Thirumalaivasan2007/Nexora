@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SamlConnectionRepository extends JpaRepository<SamlConnectionEntity, UUID> {
     List<SamlConnectionEntity> findAllByOrderByCreatedAtDesc();
+    List<SamlConnectionEntity> findByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
 }

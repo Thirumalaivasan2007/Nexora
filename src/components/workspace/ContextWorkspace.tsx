@@ -198,8 +198,8 @@ export function ContextWorkspace() {
       setNewContent("");
       setContextNotice(
         data.persisted
-          ? `Saved "${title}" to Cloud PostgreSQL.`
-          : `Indexed "${title}" in current session (connect DATABASE_URL in .env.local to persist).`
+          ? `Saved "${title}" to your workspace ContextOS.`
+          : `Indexed "${title}" in current session.`
       );
     } finally {
       setIngesting(false);
@@ -230,7 +230,7 @@ export function ContextWorkspace() {
       const res = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directory: "src", persistToContext: true }),
+        body: JSON.stringify({ persistToContext: false }),
       });
       const data = (await res.json()) as {
         error?: string;
@@ -257,9 +257,9 @@ export function ContextWorkspace() {
           id: `scan-${f.path}`,
           title: f.path,
           kind: "Code",
-          division: "Live Repo Scan",
+          division: "Workspace Scan",
           tokens: Math.max(1, Math.round(f.bytes / 4)),
-          updatedAt: data.persisted ? "Cloud PG" : "Scanned live",
+          updatedAt: data.persisted ? "Synced" : "Scanned",
           status: "Indexed",
           summary: f.summary,
           excerpt: f.contentPreview,
@@ -275,9 +275,7 @@ export function ContextWorkspace() {
         });
         if (scannedDocs[0]) setSelectedDocId(scannedDocs[0].id);
         setContextNotice(
-          `Scanned ${data.scan.fileCount} files (${data.scan.totalLines.toLocaleString()} lines) in src/ — ${
-            data.persisted ? "persisted to Cloud PostgreSQL." : "session view."
-          }`
+          `Analyzed ${data.scan.fileCount} workspace artifacts (${data.scan.totalLines.toLocaleString()} lines).`
         );
       }
     } finally {
@@ -293,7 +291,7 @@ export function ContextWorkspace() {
             ContextOS — Context &amp; Knowledge Intelligence
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Upload specs, scan repository files on disk, inspect document graph nodes, and query real workspace memory.
+            Upload specs, analyze your workspace knowledge artifacts, inspect document graph nodes, and query persistent memory.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-muted tabular-nums">
@@ -304,9 +302,9 @@ export function ContextWorkspace() {
             onClick={handleScanLocalProject}
           >
             <FolderOpen size={14} aria-hidden="true" />
-            <span>Scan Workspace src/</span>
+            <span>Analyze Workspace Artifacts</span>
           </Button>
-          <span>{documents.length} real artifacts</span>
+          <span>{documents.length} workspace artifacts</span>
         </div>
       </div>
 
@@ -338,7 +336,7 @@ export function ContextWorkspace() {
                   onClick={handleScanLocalProject}
                 >
                   <FolderOpen size={14} aria-hidden="true" />
-                  <span>Scan Real src/ Files Now</span>
+                  <span>Analyze Workspace Artifacts</span>
                 </Button>
               </div>
             ) : (

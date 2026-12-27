@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CaretRight,
-  Database,
   List,
   MagnifyingGlass,
   ShieldCheck,
@@ -74,36 +73,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const { config, setCommandOpen } = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [dbBadge, setDbBadge] = useState<{
-    connected: boolean;
-    label: string;
-  }>({ connected: false, label: "Cloud DB Setup" });
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((data: { connected?: boolean; provider?: string }) => {
-        if (!active) return;
-        if (data.connected) {
-          const prov =
-            data.provider === "neon"
-              ? "Neon PG"
-              : data.provider === "supabase"
-              ? "Supabase PG"
-              : "PostgreSQL";
-          setDbBadge({ connected: true, label: prov });
-        } else {
-          setDbBadge({ connected: false, label: "Connect Cloud DB" });
-        }
-      })
-      .catch(() => {
-        // Ignore transient health errors
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const coreDivisions = DIVISIONS.filter((d) => d.tier === "core");
   const secondaryDivisions = DIVISIONS.filter((d) => d.tier !== "core");
@@ -200,10 +169,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
       <div className="border-t border-line p-2.5">
         <Link
-          href="/onboarding"
+          href="/workspace/platform"
           onClick={closeMobile}
           className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-xs text-ink-secondary hover:bg-hover hover:text-ink transition-colors"
-          title="Configure workspace and connected sources"
+          title="Workspace settings, team & security"
         >
           <SlidersHorizontal size={16} className="shrink-0" aria-hidden="true" />
           {!collapsed && (
@@ -277,18 +246,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2 shrink-0">
             <WorkspaceAuthControls />
-            <Link
-              href="/workspace/platform"
-              title="View Cloud PostgreSQL status (Neon / Supabase)"
-              className={`hidden md:inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
-                dbBadge.connected
-                  ? "border-[color-mix(in_srgb,var(--status-verified)_35%,transparent)] bg-[var(--status-verified-soft)] text-[var(--status-verified)]"
-                  : "border-line bg-subtle text-ink-secondary hover:bg-hover hover:text-ink"
-              }`}
-            >
-              <Database size={14} aria-hidden="true" />
-              <span>{dbBadge.label}</span>
-            </Link>
             <button
               type="button"
               onClick={() => setCommandOpen(true)}

@@ -77,13 +77,13 @@ public class MfaController {
             boolean totpValid = crypto.verifyTotpToken(user.getMfaSecret(), code);
             boolean recoveryValid = !totpValid && otpStore.consumeRecoveryCode(user.getId(), code);
             if (!totpValid && !recoveryValid) {
-                sessionService.recordAuthAudit("Auth & Security",
+                sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                         "Failed 2FA/MFA verification attempt", user.getEmail(), Map.of());
                 throw new ApiException(HttpStatus.UNAUTHORIZED,
                         "Invalid authenticator code or backup recovery code.");
             }
 
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     recoveryValid ? "Completed MFA using backup recovery code" : "Completed 2FA authenticator verification",
                     user.getEmail(), Map.of());
 
@@ -110,7 +110,7 @@ public class MfaController {
             userRepo.save(user);
             otpStore.replaceRecoveryCodes(user.getId(), recoveryCodes);
 
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "Enabled TOTP 2FA and generated 8 backup recovery codes", user.getEmail(), Map.of());
 
             return Map.of("ok", true, "mfaEnabled", true, "recoveryCodes", recoveryCodes);
@@ -131,7 +131,7 @@ public class MfaController {
             userRepo.save(user);
             otpStore.replaceRecoveryCodes(user.getId(), List.of());
 
-            sessionService.recordAuthAudit("Auth & Security", "Disabled 2FA/MFA", user.getEmail(), Map.of());
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security", "Disabled 2FA/MFA", user.getEmail(), Map.of());
             return Map.of("ok", true, "mfaEnabled", false);
         }
 

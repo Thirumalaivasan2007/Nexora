@@ -111,15 +111,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         );
       }
       if (user) {
-        if (merged.userName === DEFAULT_CONFIG.userName) {
-          merged.userName = user.name;
+        if (
+          merged.userEmail &&
+          merged.userEmail.toLowerCase() !== user.email.toLowerCase()
+        ) {
+          merged.workspaceName = DEFAULT_CONFIG.workspaceName;
+          merged.organization = DEFAULT_CONFIG.organization;
+          merged.connectedSources = DEFAULT_CONFIG.connectedSources;
+          merged.activeDivisions = DEFAULT_CONFIG.activeDivisions;
+          merged.onboarded = DEFAULT_CONFIG.onboarded;
         }
-        if (!merged.userEmail) {
-          merged.userEmail = user.email;
-        }
-        if (merged.role === DEFAULT_CONFIG.role) {
-          merged.role = user.role.toUpperCase();
-        }
+        merged.userName = user.name;
+        merged.userEmail = user.email;
+        merged.role = user.role.toUpperCase();
       }
       return merged;
     } catch {
@@ -154,6 +158,61 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       // Ignore storage write errors
     }
   }, []);
+
+  useEffect(() => {
+    if (!user?.userId) return;
+    let active = true;
+    fetch("/api/workspace", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            workspace?: {
+              name?: string;
+              organization?: string;
+              connectedSources?: string[];
+              activeDivisions?: string[];
+            };
+          } | null
+        ) => {
+          if (!active || !data?.workspace) return;
+          const ws = data.workspace;
+          try {
+            const currentRaw = localStorage.getItem(STORAGE_KEY);
+            const current = currentRaw
+              ? ({ ...DEFAULT_CONFIG, ...JSON.parse(currentRaw) } as WorkspaceConfig)
+              : DEFAULT_CONFIG;
+            const changed =
+              (ws.name && current.workspaceName !== ws.name) ||
+              (ws.organization && current.organization !== ws.organization) ||
+              current.userEmail !== user.email ||
+              current.userName !== user.name;
+            if (!changed) return;
+            updateConfig({
+              workspaceName: ws.name || current.workspaceName,
+              organization: ws.organization || current.organization,
+              userName: user.name,
+              userEmail: user.email,
+              role: user.role.toUpperCase(),
+              connectedSources: Array.isArray(ws.connectedSources)
+                ? ws.connectedSources
+                : current.connectedSources,
+              activeDivisions: Array.isArray(ws.activeDivisions)
+                ? ws.activeDivisions
+                : current.activeDivisions,
+            });
+          } catch {
+            // Ignore sync errors
+          }
+        }
+      )
+      .catch(() => {
+        // Ignore network errors during background workspace hydration
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.userId, user?.email, user?.name, user?.role, updateConfig]);
 
   return (
     <WorkspaceContext.Provider

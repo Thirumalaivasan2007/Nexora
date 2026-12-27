@@ -1,11 +1,6 @@
 package ai.nexora.backend.service;
 
-import ai.nexora.backend.config.NexoraProperties;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,20 +13,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AnalyzersService {
-    private static final Set<String> TEXT_EXTS = Set.of(
-            ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css",
-            ".json", ".md", ".sql", ".yaml", ".yml", ".java", ".xml"
-    );
-
-    private static final Set<String> SKIP_DIRS = Set.of(
-            "node_modules", ".next", ".git", ".agent", ".agents", ".impeccable", "target"
-    );
-
     private record SecretRule(String id, String severity, String title, Pattern pattern) {}
 
     private static final List<SecretRule> SECRET_RULES = List.of(
@@ -51,12 +36,12 @@ public class AnalyzersService {
 
     private static final Pattern IMPORT_TS_PATTERN = Pattern.compile("from\\s+[\"']([^\"']+)[\"']");
     private static final Pattern IMPORT_JAVA_PATTERN = Pattern.compile("^import\\s+([a-zA-Z0-9_.*]+);", Pattern.MULTILINE);
-
-    private final NexoraProperties properties;
-
-    public AnalyzersService(NexoraProperties properties) {
-        this.properties = properties;
-    }
+    private static final Pattern IMPORT_PY_PATTERN = Pattern.compile("^(?:from|import)\\s+([a-zA-Z0-9_.]+)", Pattern.MULTILINE);
+    private static final Pattern ROUTE_PATTERN = Pattern.compile(
+            "@(?:GetMapping|PostMapping|PutMapping|DeleteMapping|PatchMapping|RequestMapping)\\s*\\(\\s*[\"']([^\"']+)[\"']"
+            + "|\\b(?:app|router)\\.(?:get|post|put|delete|patch)\\s*\\(\\s*[\"']([^\"']+)[\"']"
+            + "|\\bexport\\s+async\\s+function\\s+(GET|POST|PUT|DELETE|PATCH)\\b"
+    );
 
     public record CsvColumnReport(String name, String inferredType, double nullRate, int duplicateCount, String quality) {}
     public record CsvAnalysisResult(int rowCount, int columnCount, List<CsvColumnReport> columns, List<String> driftAlerts) {}
@@ -165,53 +150,32 @@ public class AnalyzersService {
     public record SecretFinding(String severity, String ruleId, String title, String location) {}
     public record ScannedFile(String path, int bytes, int lines, List<String> imports, String summary, String contentPreview) {}
     public record RepoScanResult(String scannedDir, int fileCount, int totalLines, List<String> routeHandlers, List<ScannedFile> files, List<SecretFinding> secretFindings) {}
+    public record CodeArtifactInput(String title, String content) {}
 
-    public RepoScanResult scanWorkspaceDirectory(String relativeDir) {
-        Path root = Paths.get(properties.getWorkspaceRoot()).toAbsolutePath().normalize();
-        String relReq = (relativeDir == null || relativeDir.isBlank()) ? "src" : relativeDir.trim();
-        Path target = root.resolve(relReq).normalize();
-
-        if (!target.startsWith(root) || !Files.exists(target)) {
-            throw new IllegalArgumentException("Target folder must exist inside the active workspace.");
-        }
-
-        List<Path> collected = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(target)) {
-            walk.filter(Files::isRegularFile)
-                .filter(p -> {
-                    Path rel = root.relativize(p);
-                    for (Path part : rel) {
-                        if (SKIP_DIRS.contains(part.toString())) return false;
-                    }
-                    String name = p.getFileName().toString().toLowerCase(Locale.ROOT);
-                    int dot = name.lastIndexOf('.');
-                    return dot >= 0 && TEXT_EXTS.contains(name.substring(dot));
-                })
-                .limit(60)
-                .forEach(collected::add);
-        } catch (IOException e) {
-            throw new IllegalStateException("Scan failed: " + e.getMessage(), e);
-        }
-
+    /**
+     * Tenant-safe analyzer: inspects ONLY the customer's own workspace documents/code snippets
+     * without accessing host server files.
+     */
+    public RepoScanResult scanWorkspaceArtifacts(String scopeLabel, List<CodeArtifactInput> artifacts) {
         int totalLines = 0;
         Set<String> routeHandlerSet = new LinkedHashSet<>();
         List<SecretFinding> secretFindings = new ArrayList<>();
         List<ScannedFile> files = new ArrayList<>();
 
-        for (Path abs : collected) {
-            String rel = root.relativize(abs).toString().replace('\\', '/');
-            String content;
-            try {
-                content = Files.readString(abs, StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                continue;
-            }
+        for (CodeArtifactInput artifact : artifacts) {
+            if (artifact.content() == null || artifact.content().isBlank()) continue;
+            String title = artifact.title();
+            String content = artifact.content();
             String[] lines = content.split("\r?\n");
             totalLines += lines.length;
 
-            if (rel.endsWith("/route.ts") || rel.endsWith("/route.js")
-                    || (rel.endsWith("Controller.java") && content.contains("@RestController"))) {
-                routeHandlerSet.add(rel);
+            Matcher rm = ROUTE_PATTERN.matcher(content);
+            while (rm.find()) {
+                String matchPath = rm.group(1) != null ? rm.group(1)
+                        : (rm.group(2) != null ? rm.group(2) : rm.group(3));
+                if (matchPath != null && !matchPath.isBlank()) {
+                    routeHandlerSet.add(title + " -> " + matchPath);
+                }
             }
 
             List<String> imports = new ArrayList<>();
@@ -225,32 +189,40 @@ public class AnalyzersService {
                     imports.add(javaMatcher.group(1));
                 }
             }
+            if (imports.isEmpty()) {
+                Matcher pyMatcher = IMPORT_PY_PATTERN.matcher(content);
+                while (pyMatcher.find() && imports.size() < 12) {
+                    imports.add(pyMatcher.group(1));
+                }
+            }
 
             String summary = Arrays.stream(lines)
                     .map(String::trim)
-                    .filter(l -> !l.isEmpty() && !l.startsWith("import ") && !l.startsWith("package ") && !l.startsWith("\"use "))
+                    .filter(l -> !l.isEmpty() && !l.startsWith("import ") && !l.startsWith("package "))
                     .findFirst()
-                    .orElse(rel);
+                    .orElse(title);
             if (summary.length() > 140) summary = summary.substring(0, 140);
 
             String preview = content.length() > 1200 ? content.substring(0, 1200) : content;
-            files.add(new ScannedFile(rel, content.getBytes(StandardCharsets.UTF_8).length, lines.length, imports, summary, preview));
-            secretFindings.addAll(scanContentForSecrets(rel, content));
+            files.add(new ScannedFile(
+                    title,
+                    content.getBytes(StandardCharsets.UTF_8).length,
+                    lines.length,
+                    imports,
+                    summary,
+                    preview
+            ));
+            secretFindings.addAll(scanContentForSecrets(title, content));
         }
 
-        // If scanning src/ and Spring Boot controllers live in backend-java, include discovered controllers
-        if ("src".equals(relReq)) {
-            Path javaRoot = root.resolve("backend-java/src/main/java").normalize();
-            if (Files.isDirectory(javaRoot)) {
-                try (Stream<Path> jWalk = Files.walk(javaRoot)) {
-                    jWalk.filter(Files::isRegularFile)
-                         .filter(p -> p.getFileName().toString().endsWith("Controller.java"))
-                         .forEach(p -> routeHandlerSet.add(root.relativize(p).toString().replace('\\', '/')));
-                } catch (IOException ignored) {}
-            }
-        }
-
-        return new RepoScanResult(relReq, files.size(), totalLines, new ArrayList<>(routeHandlerSet), files, secretFindings);
+        return new RepoScanResult(
+                scopeLabel,
+                files.size(),
+                totalLines,
+                new ArrayList<>(routeHandlerSet),
+                files,
+                secretFindings
+        );
     }
 
     private List<SecretFinding> scanContentForSecrets(String filePath, String content) {
@@ -270,16 +242,8 @@ public class AnalyzersService {
     public record ClaimDoc(String title, String content) {}
     public record ClaimVerificationResult(String claim, String status, int confidence, String citation, String rationale) {}
 
-    public ClaimVerificationResult verifyClaimDeterministically(String claim, List<ClaimDoc> dbDocs) {
-        List<ClaimDoc> corpus = new ArrayList<>();
-        if (dbDocs != null) corpus.addAll(dbDocs);
-
-        try {
-            RepoScanResult scan = scanWorkspaceDirectory("src");
-            for (ScannedFile f : scan.files()) {
-                corpus.add(new ClaimDoc(f.path(), f.contentPreview()));
-            }
-        } catch (Exception ignored) {}
+    public ClaimVerificationResult verifyClaimDeterministically(String claim, List<ClaimDoc> workspaceDocs) {
+        List<ClaimDoc> corpus = workspaceDocs != null ? workspaceDocs : List.of();
 
         Set<String> stopWords = Set.of("about", "which", "their", "there", "these", "should", "would", "could", "using");
         List<String> tokens = Arrays.stream(claim.toLowerCase(Locale.ROOT).split("[^a-z0-9._-]+"))
@@ -289,7 +253,7 @@ public class AnalyzersService {
 
         boolean mentionsNegativeSecurity = claim.matches("(?i).*\\b(no auth|unencrypted|disable.*auth|skip.*verification|plaintext password|without encryption|publicly open)\\b.*");
 
-        String bestTitle = "No matching source file";
+        String bestTitle = "Workspace Context Corpus";
         int bestMatches = 0;
         String bestExcerpt = "";
 
@@ -312,8 +276,18 @@ public class AnalyzersService {
                     claim,
                     "Contradiction",
                     91,
-                    bestMatches > 0 ? bestTitle : "backend-java/src/main/java",
+                    bestMatches > 0 ? bestTitle : "Security Policy",
                     "Claim proposes weakening authentication, encryption, or verification gates, which contradicts NEXORA's strict auth, scrypt, and OTP security posture."
+            );
+        }
+
+        if (corpus.isEmpty()) {
+            return new ClaimVerificationResult(
+                    claim,
+                    "Missing Req",
+                    40,
+                    "No Documents Indexed",
+                    "Your workspace does not have supporting ContextOS documents yet. Add a spec or code doc in ContextOS to verify claims against it."
             );
         }
 
@@ -323,7 +297,7 @@ public class AnalyzersService {
                     "Missing Req",
                     42,
                     "Workspace Context Corpus",
-                    "No matching clause or code symbol found in the active ContextOS database or workspace files. Upload the supporting spec to verify."
+                    "No matching clause or term found across your " + corpus.size() + " workspace document(s). Upload the supporting spec to verify."
             );
         }
 

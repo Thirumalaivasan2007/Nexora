@@ -45,24 +45,24 @@ public class ContextController {
 
     @GetMapping
     public Map<String, Object> listDocuments(@RequestParam(required = false) String q, HttpServletRequest request) {
-        sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
         DatabaseHealthService.HealthStatus health = healthService.check();
         if (!health.connected()) {
             return Map.of("persisted", false, "health", health.toMap(), "documents", List.of());
         }
 
-        WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
+        WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
         String query = q != null ? q.trim() : "";
         List<ContextDocumentEntity> docs = query.isEmpty()
                 ? docRepo.findTop50ByWorkspaceIdOrderByCreatedAtDesc(ws.getId())
-                : docRepo.searchDocuments(query).stream().limit(50).toList();
+                : docRepo.searchDocuments(ws.getId(), query).stream().limit(50).toList();
 
         return Map.of("persisted", true, "health", health.toMap(), "documents", docs);
     }
 
     @PostMapping
     public Map<String, Object> createDocument(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        sessionService.requireSession(request, "admin", "developer");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         String title = body.get("title") instanceof String s ? s.trim() : "";
         String kind = body.get("kind") instanceof String s ? s.trim() : "";
         String division = body.get("division") instanceof String s && !s.isBlank() ? s.trim() : "ContextOS";
@@ -80,7 +80,7 @@ public class ContextController {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, health.message());
         }
 
-        WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
+        WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
         int bytes = content.getBytes(StandardCharsets.UTF_8).length;
         int tokenEstimate = Math.max(1, Math.round(content.length() / 4.0f));
         String firstLine = content.lines().map(String::trim).filter(l -> !l.isEmpty()).findFirst().orElse("");
@@ -88,7 +88,7 @@ public class ContextController {
                 ? (firstLine.length() > 180 ? firstLine.substring(0, 180) : firstLine)
                 : kind + " document (" + bytes + " bytes)";
 
-        boolean dupExists = docRepo.existsByTitle(title);
+        boolean dupExists = docRepo.existsByWorkspaceIdAndTitle(ws.getId(), title);
         String storagePath = workspaceService.uploadToSupabaseBucket(ws.getSlug(), title, content);
 
         ContextDocumentEntity doc = new ContextDocumentEntity();
@@ -107,7 +107,7 @@ public class ContextController {
 
         workspaceService.recordAudit(ws.getId(), division,
                 "Indexed \"" + title + "\" (" + tokenEstimate + " tokens)",
-                ws.getOperatorName(),
+                session.name(),
                 Map.of("kind", kind, "storage", storagePath != null ? storagePath : "postgres"));
 
         Map<String, Object> resp = new LinkedHashMap<>();

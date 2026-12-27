@@ -47,11 +47,12 @@ public class TeamController {
 
     @GetMapping
     public Map<String, Object> listTeam(HttpServletRequest request) {
-        sessionService.requireSession(request, "admin");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
+        UUID workspaceId = session.workspaceId();
 
-        List<UserEntity> members = userRepo.findTop100ByOrderByCreatedAtDesc();
-        List<InvitationEntity> invites = inviteRepo.findTop100ByOrderByCreatedAtDesc();
-        List<AuditLogEntity> logs = auditRepo.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 25));
+        List<UserEntity> members = userRepo.findTop100ByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
+        List<InvitationEntity> invites = inviteRepo.findTop100ByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
+        List<AuditLogEntity> logs = auditRepo.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId, PageRequest.of(0, 25));
         String baseUrl = properties.getAppUrl();
 
         List<Map<String, Object>> memberDtos = members.stream().map(m -> {
@@ -128,11 +129,15 @@ public class TeamController {
         UserEntity target = userRepo.findById(uid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found."));
 
+        if (target.getWorkspaceId() == null || !target.getWorkspaceId().equals(session.workspaceId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "User does not belong to this workspace.");
+        }
+
         if ("admin".equals(target.getRole()) && !"admin".equals(role)) {
-            long adminCount = userRepo.countByRoleAndStatus("admin", "active");
+            long adminCount = userRepo.countByWorkspaceIdAndRoleAndStatus(session.workspaceId(), "admin", "active");
             if (adminCount <= 1) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Cannot demote the only remaining active Admin in the workspace.");
+                        "Cannot demote the only remaining active Admin in your workspace.");
             }
         }
 
@@ -140,7 +145,7 @@ public class TeamController {
         target.setRole(role);
         userRepo.save(target);
 
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                 "Changed " + target.getEmail() + " role from " + oldRole + " to " + role,
                 session.email(), Map.of());
 

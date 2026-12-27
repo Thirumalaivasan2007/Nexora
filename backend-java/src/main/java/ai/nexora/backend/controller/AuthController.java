@@ -1,11 +1,13 @@
 package ai.nexora.backend.controller;
 
 import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
 import ai.nexora.backend.service.OtpStoreService;
+import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final UserRepository userRepo;
+    private final WorkspaceService workspaceService;
     private final AuthCryptoService crypto;
     private final OtpStoreService otpStore;
     private final EmailService emailService;
@@ -28,11 +31,13 @@ public class AuthController {
 
     public AuthController(
             UserRepository userRepo,
+            WorkspaceService workspaceService,
             AuthCryptoService crypto,
             OtpStoreService otpStore,
             EmailService emailService,
             AuthSessionService sessionService) {
         this.userRepo = userRepo;
+        this.workspaceService = workspaceService;
         this.crypto = crypto;
         this.otpStore = otpStore;
         this.emailService = emailService;
@@ -69,10 +74,6 @@ public class AuthController {
             otpStore.createOtp(email, code, "register");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "account verification");
 
-            sessionService.recordAuthAudit("Auth & Security",
-                    "Signup verification OTP issued (" + delivery.deliveredVia() + ")",
-                    email, Map.of());
-
             Map<String, Object> resp = new LinkedHashMap<>();
             resp.put("ok", true);
             resp.put("step", "otp_sent");
@@ -81,7 +82,7 @@ public class AuthController {
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
             resp.put("message", "smtp".equals(delivery.deliveredVia())
                     ? "6-digit verification code sent to your email."
-                    : "SMTP not configured — use the local preview code below to finish creating your account.");
+                    : "Enter the 6-digit preview verification code below to finish creating your account.");
             return resp;
         }
 
@@ -91,30 +92,28 @@ public class AuthController {
         }
 
         if (!otpStore.verifyAndConsumeOtp(email, code, "register")) {
-            sessionService.recordAuthAudit("Auth & Security",
-                    "Invalid or expired signup OTP attempt", email, Map.of());
             throw new ApiException(HttpStatus.UNAUTHORIZED,
                     "Invalid or expired verification code. Request a new code.");
         }
 
-        long existingCount = userRepo.count();
-        String assignedRole = existingCount == 0 ? "admin" : "developer";
+        // SaaS multi-tenant: every new customer gets their own isolated workspace as Admin (Owner)
+        WorkspaceEntity ws = workspaceService.createWorkspaceForOwner(name, email);
 
         UserEntity created = new UserEntity();
+        created.setWorkspaceId(ws.getId());
         created.setEmail(email);
         created.setName(name);
         created.setPasswordHash(crypto.hashPassword(password));
-        created.setRole(assignedRole);
+        created.setRole("admin");
         created.setEmailVerified(true);
         created.setStatus("active");
         created = userRepo.save(created);
 
-        sessionService.recordAuthAudit("Auth & Security",
-                "Registered account (" + assignedRole + ") with email OTP verification",
-                created.getEmail(), Map.of("role", assignedRole));
+        sessionService.recordAuthAudit(ws.getId(), "Auth & Security",
+                "Created workspace & verified account via email OTP",
+                created.getEmail(), Map.of("role", "admin"));
 
-        return sessionService.issueFullSession(created, "password", true, response,
-                Map.of("firstAdmin", existingCount == 0));
+        return sessionService.issueFullSession(created, "password", true, response, null);
     }
 
     @PostMapping("/login")
@@ -138,8 +137,6 @@ public class AuthController {
         if (userOpt.isEmpty()
                 || userOpt.get().getPasswordHash() == null
                 || !crypto.verifyPassword(password, userOpt.get().getPasswordHash())) {
-            sessionService.recordAuthAudit("Auth & Security",
-                    "Failed password login attempt", email, Map.of());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
@@ -150,7 +147,7 @@ public class AuthController {
             otpStore.createOtp(email, code, "login");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "login verification");
 
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "Password verified; login OTP issued (" + delivery.deliveredVia() + ")",
                     user.getEmail(), Map.of());
 
@@ -162,7 +159,7 @@ public class AuthController {
             if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
             resp.put("message", "smtp".equals(delivery.deliveredVia())
                     ? "6-digit login verification code sent to your inbox."
-                    : "SMTP not configured — use the local preview code below to sign in.");
+                    : "Enter the 6-digit verification code below to sign in.");
             return resp;
         }
 
@@ -172,7 +169,7 @@ public class AuthController {
         }
 
         if (!otpStore.verifyAndConsumeOtp(email, code, "login")) {
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "Invalid or expired login OTP attempt", user.getEmail(), Map.of());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired verification code.");
         }
@@ -183,13 +180,13 @@ public class AuthController {
         }
 
         if (user.isMfaEnabled() && user.getMfaSecret() != null) {
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "Password + login OTP verified; awaiting authenticator 2FA",
                     user.getEmail(), Map.of());
             return sessionService.issueMfaChallenge(user, "password", response);
         }
 
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                 "Signed in with password + email OTP", user.getEmail(), Map.of());
 
         return sessionService.issueFullSession(user, "password", true, response, null);

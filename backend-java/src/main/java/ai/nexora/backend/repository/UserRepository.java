@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     Optional<UserEntity> findByEmailIgnoreCase(String email);
-    List<UserEntity> findTop100ByOrderByCreatedAtDesc();
-    long countByRoleAndStatus(String role, String status);
+    List<UserEntity> findTop100ByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
+    long countByWorkspaceIdAndRoleAndStatus(UUID workspaceId, String role, String status);
     void deleteByEmailIgnoreCaseAndStatus(String email, String status);
 }

@@ -35,7 +35,7 @@ public class WorkspaceController {
 
     @GetMapping
     public Map<String, Object> getWorkspace(HttpServletRequest request) {
-        sessionService.requireSession(request);
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
         DatabaseHealthService.HealthStatus health = healthService.check();
         if (!health.connected()) {
             return Map.of(
@@ -45,8 +45,8 @@ public class WorkspaceController {
             );
         }
 
-        WorkspaceEntity ws = workspaceService.getOrCreateWorkspace(null);
-        List<AuditLogEntity> logs = workspaceService.getRecentAudits(12);
+        WorkspaceEntity ws = workspaceService.getWorkspaceForSession(session, null);
+        List<AuditLogEntity> logs = workspaceService.getRecentAudits(ws.getId(), 12);
         return Map.of(
                 "persisted", true,
                 "health", health.toMap(),
@@ -57,7 +57,7 @@ public class WorkspaceController {
 
     @PostMapping
     public Map<String, Object> updateWorkspace(@RequestBody Map<String, Object> body, HttpServletRequest request) {
-        sessionService.requireSession(request, "admin", "developer");
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
         String name = str(body.get("name"));
         String organization = str(body.get("organization"));
         String operatorName = str(body.get("operatorName"));
@@ -74,11 +74,12 @@ public class WorkspaceController {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, health.message());
         }
 
-        WorkspaceEntity updated = workspaceService.getOrCreateWorkspace(
+        WorkspaceEntity updated = workspaceService.getWorkspaceForSession(
+                session,
                 new WorkspaceService.WorkspaceUpdate(name, organization, operatorName, operatorRole, sources, divisions)
         );
         workspaceService.recordAudit(updated.getId(), "Platform",
-                "Updated workspace configuration", operatorName,
+                "Updated workspace configuration", session.email(),
                 Map.of("sources", sources.size(), "divisions", divisions.size()));
 
         return Map.of("persisted", true, "workspace", updated);

@@ -3,11 +3,13 @@ package ai.nexora.backend.controller;
 import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.OAuthAccountEntity;
 import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.OAuthAccountRepository;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.OAuthProviderService;
+import ai.nexora.backend.service.WorkspaceService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,6 +38,7 @@ public class OAuthController {
     private final AuthCryptoService crypto;
     private final AuthSessionService sessionService;
     private final UserRepository userRepo;
+    private final WorkspaceService workspaceService;
     private final OAuthAccountRepository oauthRepo;
     private final NexoraProperties properties;
     private final ObjectMapper objectMapper;
@@ -48,6 +51,7 @@ public class OAuthController {
             AuthCryptoService crypto,
             AuthSessionService sessionService,
             UserRepository userRepo,
+            WorkspaceService workspaceService,
             OAuthAccountRepository oauthRepo,
             NexoraProperties properties,
             ObjectMapper objectMapper) {
@@ -55,6 +59,7 @@ public class OAuthController {
         this.crypto = crypto;
         this.sessionService = sessionService;
         this.userRepo = userRepo;
+        this.workspaceService = workspaceService;
         this.oauthRepo = oauthRepo;
         this.properties = properties;
         this.objectMapper = objectMapper;
@@ -227,12 +232,15 @@ public class OAuthController {
 
         UserEntity user;
         if (existingOpt.isEmpty()) {
-            long count = userRepo.count();
+            // SaaS multi-tenant: new customer signing up via Google/OAuth creates their own workspace as Admin (Owner)
+            WorkspaceEntity ws = workspaceService.createWorkspaceForOwner(displayName, email);
+
             user = new UserEntity();
+            user.setWorkspaceId(ws.getId());
             user.setEmail(email);
             user.setName(displayName);
             user.setPasswordHash(null);
-            user.setRole(count == 0 ? "admin" : "developer");
+            user.setRole("admin");
             user.setEmailVerified(true);
             user.setStatus("active");
             user = userRepo.save(user);
@@ -259,7 +267,7 @@ public class OAuthController {
         sessionService.deleteCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE);
 
         if (user.isMfaEnabled() && user.getMfaSecret() != null) {
-            sessionService.recordAuthAudit("Auth & Security",
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "OAuth (" + cfg.name() + ") verified; awaiting 2FA", user.getEmail(), Map.of());
             sessionService.issueMfaChallenge(user, cfg.id(), response);
             response.sendRedirect(baseUrl + "/login?step=mfa");
@@ -267,7 +275,7 @@ public class OAuthController {
         }
 
         sessionService.issueFullSession(user, cfg.id(), true, response, null);
-        sessionService.recordAuthAudit("Auth & Security",
+        sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                 "Signed in via " + cfg.name() + " OAuth", user.getEmail(), Map.of());
         response.sendRedirect(baseUrl + "/workspace");
     }
