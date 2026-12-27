@@ -22,6 +22,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.bouncycastle.crypto.generators.SCrypt;
@@ -291,23 +292,30 @@ public class AuthCryptoService {
     }
 
     public boolean verifyTotpToken(String secretBase32, String code) {
-        if (secretBase32 == null || code == null) return false;
+        return verifyTotpBucket(secretBase32, code).isPresent();
+    }
+
+    public OptionalLong verifyTotpBucket(String secretBase32, String code) {
+        if (secretBase32 == null || code == null) return OptionalLong.empty();
         String clean = code.replaceAll("\\s+", "");
-        if (!clean.matches("\\d{6}")) return false;
+        if (!clean.matches("\\d{6}")) return OptionalLong.empty();
 
         byte[] key = decodeBase32(secretBase32);
-        if (key == null || key.length == 0) return false;
+        if (key == null || key.length == 0) return OptionalLong.empty();
 
         long currentBucket = Instant.now().getEpochSecond() / 30L;
-        for (long offset = -1; offset <= 1; offset++) {
-            String candidate = computeTotp(key, currentBucket + offset);
-            if (MessageDigest.isEqual(
-                    clean.getBytes(StandardCharsets.US_ASCII),
-                    candidate.getBytes(StandardCharsets.US_ASCII))) {
-                return true;
-            }
+        if (matchesTotpBucket(key, currentBucket, clean)) {
+            return OptionalLong.of(currentBucket);
         }
-        return false;
+        return OptionalLong.empty();
+    }
+
+    private boolean matchesTotpBucket(byte[] key, long bucket, String clean) {
+        String candidate = computeTotp(key, bucket);
+        return MessageDigest.isEqual(
+                clean.getBytes(StandardCharsets.US_ASCII),
+                candidate.getBytes(StandardCharsets.US_ASCII)
+        );
     }
 
     public String generateQrDataUrl(String otpauthUri) {

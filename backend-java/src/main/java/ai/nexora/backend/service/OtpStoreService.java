@@ -60,6 +60,24 @@ public class OtpStoreService {
         return true;
     }
 
+    public boolean markTotpBucketUsedIfFresh(UUID userId, long bucket) {
+        String key = "totp:" + userId;
+        String hash = crypto.sha256(String.valueOf(bucket));
+        if (otpRepo.existsByEmailIgnoreCaseAndPurposeAndCodeHash(key, "totp_replay", hash)) {
+            return false;
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        OtpCodeEntity entity = new OtpCodeEntity();
+        entity.setEmail(key);
+        entity.setPurpose("totp_replay");
+        entity.setCodeHash(hash);
+        entity.setAttempts(0);
+        entity.setConsumedAt(now);
+        entity.setExpiresAt(now.plusMinutes(5));
+        otpRepo.save(entity);
+        return true;
+    }
+
     @Transactional
     public void replaceRecoveryCodes(UUID userId, List<String> plainCodes) {
         recoveryRepo.deleteByUserId(userId);

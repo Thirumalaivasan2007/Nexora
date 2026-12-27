@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -74,13 +75,15 @@ public class MfaController {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Account not configured for MFA.");
             }
 
-            boolean totpValid = crypto.verifyTotpToken(user.getMfaSecret(), code);
+            OptionalLong matchedBucket = crypto.verifyTotpBucket(user.getMfaSecret(), code);
+            boolean totpValid = matchedBucket.isPresent()
+                    && otpStore.markTotpBucketUsedIfFresh(user.getId(), matchedBucket.getAsLong());
             boolean recoveryValid = !totpValid && otpStore.consumeRecoveryCode(user.getId(), code);
             if (!totpValid && !recoveryValid) {
                 sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
-                        "Failed 2FA/MFA verification attempt", user.getEmail(), Map.of());
+                        "Failed or expired 2FA/MFA verification attempt", user.getEmail(), Map.of());
                 throw new ApiException(HttpStatus.UNAUTHORIZED,
-                        "Invalid authenticator code or backup recovery code.");
+                        "Invalid, expired, or already-used authenticator code.");
             }
 
             sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
@@ -99,10 +102,12 @@ public class MfaController {
             if (secretBase32.length() < 16 || code.length() < 6) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid MFA payload.");
             }
-            if (!crypto.verifyTotpToken(secretBase32, code)) {
+            OptionalLong enableBucket = crypto.verifyTotpBucket(secretBase32, code);
+            if (enableBucket.isEmpty()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
-                        "Authenticator code did not match. Verify your device clock and retry.");
+                        "Authenticator code did not match or expired. Retry with a fresh code.");
             }
+            otpStore.markTotpBucketUsedIfFresh(user.getId(), enableBucket.getAsLong());
 
             List<String> recoveryCodes = crypto.generateRecoveryCodes(8);
             user.setMfaEnabled(true);
@@ -120,7 +125,9 @@ public class MfaController {
             if (!user.isMfaEnabled() || user.getMfaSecret() == null) {
                 return Map.of("ok", true, "mfaEnabled", false);
             }
-            boolean validTotp = crypto.verifyTotpToken(user.getMfaSecret(), code);
+            OptionalLong disableBucket = crypto.verifyTotpBucket(user.getMfaSecret(), code);
+            boolean validTotp = disableBucket.isPresent()
+                    && otpStore.markTotpBucketUsedIfFresh(user.getId(), disableBucket.getAsLong());
             boolean validRecovery = !validTotp && otpStore.consumeRecoveryCode(user.getId(), code);
             if (!validTotp && !validRecovery) {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
