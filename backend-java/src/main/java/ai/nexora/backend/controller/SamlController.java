@@ -144,11 +144,15 @@ public class SamlController {
             user.setEmailVerified(true);
             user.setStatus("active");
             user = userRepo.save(user);
+            workspaceService.ensureMembership(targetWsId, user.getId(), user.getRole(), "active");
         } else {
             user = existingOpt.get();
             if (!user.isEmailVerified()) {
                 user.setEmailVerified(true);
                 user = userRepo.save(user);
+            }
+            if (conn.getWorkspaceId() != null) {
+                workspaceService.ensureMembership(conn.getWorkspaceId(), user.getId(), conn.getDefaultRole(), "active");
             }
         }
 
@@ -169,7 +173,7 @@ public class SamlController {
             return;
         }
 
-        sessionService.issueFullSession(user, "saml", true, response, null);
+        sessionService.issueFullSessionForWorkspace(user, conn.getWorkspaceId(), "saml", true, response, null);
         sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & SSO",
                 "Signed in via SAML 2.0 (" + conn.getName() + ")", user.getEmail(), Map.of());
         response.sendRedirect(baseUrl + "/workspace");

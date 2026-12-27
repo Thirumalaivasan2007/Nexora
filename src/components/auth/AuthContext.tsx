@@ -3,6 +3,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { UserRole } from "@/lib/auth-crypto";
 
+export interface WorkspaceMembership {
+  id: string;
+  name: string;
+  organization: string;
+  role: UserRole;
+}
+
 export interface AuthUser {
   userId: string;
   workspaceId?: string;
@@ -37,8 +44,10 @@ export interface ProviderStatus {
 interface AuthContextValue {
   loading: boolean;
   user: AuthUser | null;
+  workspaces: WorkspaceMembership[];
   providers: ProviderStatus | null;
   refreshAuth: () => Promise<void>;
+  switchWorkspace: (workspaceId: string) => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
@@ -47,6 +56,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [workspaces, setWorkspaces] = useState<WorkspaceMembership[]>([]);
   const [providers, setProviders] = useState<ProviderStatus | null>(null);
 
   const refreshAuth = useCallback(async () => {
@@ -55,12 +65,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as {
         authenticated?: boolean;
         user?: AuthUser | null;
+        workspaces?: WorkspaceMembership[];
         providers?: ProviderStatus | null;
       };
       setUser(data.authenticated && data.user ? data.user : null);
+      setWorkspaces(
+        data.authenticated && Array.isArray(data.workspaces) ? data.workspaces : []
+      );
       if (data.providers) setProviders(data.providers);
     } catch {
       setUser(null);
+      setWorkspaces([]);
     } finally {
       setLoading(false);
     }
@@ -74,15 +89,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (data: {
           authenticated?: boolean;
           user?: AuthUser | null;
+          workspaces?: WorkspaceMembership[];
           providers?: ProviderStatus | null;
         }) => {
           if (!active) return;
           setUser(data.authenticated && data.user ? data.user : null);
+          setWorkspaces(
+            data.authenticated && Array.isArray(data.workspaces)
+              ? data.workspaces
+              : []
+          );
           if (data.providers) setProviders(data.providers);
         }
       )
       .catch(() => {
-        if (active) setUser(null);
+        if (active) {
+          setUser(null);
+          setWorkspaces([]);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -92,15 +116,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const switchWorkspace = useCallback(async (workspaceId: string) => {
+    try {
+      const res = await fetch("/api/auth/switch-workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId }),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        user?: AuthUser;
+        workspaces?: WorkspaceMembership[];
+      };
+      if (data.ok && data.user) {
+        setUser(data.user);
+        if (Array.isArray(data.workspaces)) {
+          setWorkspaces(data.workspaces);
+        }
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
+    setWorkspaces([]);
     const loginUrl = new URL("/login", window.location.origin);
     window.location.assign(loginUrl.toString());
   }, []);
 
   return (
-    <AuthContext.Provider value={{ loading, user, providers, refreshAuth, logout }}>
+    <AuthContext.Provider
+      value={{
+        loading,
+        user,
+        workspaces,
+        providers,
+        refreshAuth,
+        switchWorkspace,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

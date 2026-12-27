@@ -4,8 +4,10 @@ import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.AuditLogEntity;
 import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
+import ai.nexora.backend.domain.WorkspaceMemberEntity;
 import ai.nexora.backend.repository.AuditLogRepository;
 import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.repository.WorkspaceRepository;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -25,6 +27,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class WorkspaceService {
     private final WorkspaceRepository workspaceRepo;
+    private final WorkspaceMemberRepository memberRepo;
     private final UserRepository userRepo;
     private final AuditLogRepository auditRepo;
     private final NexoraProperties properties;
@@ -43,13 +46,29 @@ public class WorkspaceService {
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepo,
+            WorkspaceMemberRepository memberRepo,
             UserRepository userRepo,
             AuditLogRepository auditRepo,
             NexoraProperties properties) {
         this.workspaceRepo = workspaceRepo;
+        this.memberRepo = memberRepo;
         this.userRepo = userRepo;
         this.auditRepo = auditRepo;
         this.properties = properties;
+    }
+
+    public WorkspaceMemberEntity ensureMembership(UUID workspaceId, UUID userId, String role, String status) {
+        String normalizedRole = ("admin".equals(role) || "developer".equals(role) || "viewer".equals(role))
+                ? role
+                : "developer";
+        String normalizedStatus = "pending".equals(status) ? "pending" : "active";
+        WorkspaceMemberEntity member = memberRepo.findByWorkspaceIdAndUserId(workspaceId, userId)
+                .orElseGet(WorkspaceMemberEntity::new);
+        member.setWorkspaceId(workspaceId);
+        member.setUserId(userId);
+        member.setRole(normalizedRole);
+        member.setStatus(normalizedStatus);
+        return memberRepo.save(member);
     }
 
     public WorkspaceEntity createWorkspaceForOwner(String ownerName, String email) {

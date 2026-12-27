@@ -41,7 +41,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
   const searchParams = useSearchParams();
   const { providers, refreshAuth } = useAuth();
 
-  const nextUrl = searchParams.get("next") || "/workspace";
+  const rawNext = searchParams.get("next") || searchParams.get("redirect") || "/workspace";
+  const nextUrl =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("\\")
+      ? rawNext
+      : "/workspace";
   const initialStep = searchParams.get("step");
   const errorKey = searchParams.get("error");
   const errorProvider = searchParams.get("provider");
@@ -779,6 +783,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             "/api/auth/oauth/oidc",
                             window.location.origin
                           );
+                          target.searchParams.set("redirect", nextUrl);
                           window.location.assign(target.toString());
                         }}
                         className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
@@ -824,6 +829,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               "/api/auth/oauth/google",
                               window.location.origin
                             );
+                            target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
                           className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
@@ -844,6 +850,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               "/api/auth/oauth/github",
                               window.location.origin
                             );
+                            target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
                           className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
@@ -860,6 +867,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               "/api/auth/oauth/microsoft",
                               window.location.origin
                             );
+                            target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
                           className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"

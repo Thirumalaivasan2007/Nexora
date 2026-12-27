@@ -5,9 +5,11 @@ import ai.nexora.backend.domain.AuditLogEntity;
 import ai.nexora.backend.domain.AuthSessionEntity;
 import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
+import ai.nexora.backend.domain.WorkspaceMemberEntity;
 import ai.nexora.backend.repository.AuditLogRepository;
 import ai.nexora.backend.repository.AuthSessionRepository;
 import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.repository.WorkspaceRepository;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.Cookie;
@@ -30,6 +32,7 @@ public class AuthSessionService {
     private final AuthCryptoService crypto;
     private final UserRepository userRepo;
     private final WorkspaceRepository workspaceRepo;
+    private final WorkspaceMemberRepository memberRepo;
     private final AuthSessionRepository sessionRepo;
     private final AuditLogRepository auditRepo;
     private final NexoraProperties properties;
@@ -50,12 +53,14 @@ public class AuthSessionService {
             AuthCryptoService crypto,
             UserRepository userRepo,
             WorkspaceRepository workspaceRepo,
+            WorkspaceMemberRepository memberRepo,
             AuthSessionRepository sessionRepo,
             AuditLogRepository auditRepo,
             NexoraProperties properties) {
         this.crypto = crypto;
         this.userRepo = userRepo;
         this.workspaceRepo = workspaceRepo;
+        this.memberRepo = memberRepo;
         this.sessionRepo = sessionRepo;
         this.auditRepo = auditRepo;
         this.properties = properties;
@@ -97,16 +102,81 @@ public class AuthSessionService {
             return null;
         }
         UserEntity u = userOpt.get();
-        if (u.getWorkspaceId() == null) {
-            WorkspaceEntity ws = createDefaultWorkspaceForUser(u);
-            u.setWorkspaceId(ws.getId());
-            u = userRepo.save(u);
-        }
+        UUID requestedWsId = parseUuidOrNull(payload.wid());
+        WorkspaceMemberEntity activeMember = resolveActiveMembership(u, requestedWsId);
 
         return new ActiveSession(
-                u.getId(), u.getWorkspaceId(), u.getEmail(), u.getName(), u.getRole(),
+                u.getId(), activeMember.getWorkspaceId(), u.getEmail(), u.getName(),
+                normalizeRole(activeMember.getRole()),
                 u.isMfaEnabled(), payload.mfaVerified(), payload.provider(), payload.tid()
         );
+    }
+
+    private UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private WorkspaceMemberEntity resolveActiveMembership(UserEntity u, UUID preferredWsId) {
+        List<WorkspaceMemberEntity> allExisting = memberRepo.findByUserIdOrderByCreatedAtAsc(u.getId());
+        if (allExisting.isEmpty() && u.getWorkspaceId() != null) {
+            WorkspaceMemberEntity backfill = new WorkspaceMemberEntity();
+            backfill.setWorkspaceId(u.getWorkspaceId());
+            backfill.setUserId(u.getId());
+            backfill.setRole(normalizeRole(u.getRole()));
+            backfill.setStatus("active");
+            memberRepo.save(backfill);
+        }
+
+        UUID targetWsId = preferredWsId != null ? preferredWsId : u.getWorkspaceId();
+        if (targetWsId != null) {
+            Optional<WorkspaceMemberEntity> match = memberRepo.findByWorkspaceIdAndUserId(targetWsId, u.getId());
+            if (match.isPresent() && "active".equals(match.get().getStatus())) {
+                return match.get();
+            }
+        }
+
+        List<WorkspaceMemberEntity> activeList = memberRepo.findByUserIdAndStatusOrderByCreatedAtAsc(u.getId(), "active");
+        if (!activeList.isEmpty()) {
+            return activeList.get(0);
+        }
+
+        WorkspaceEntity ws = createDefaultWorkspaceForUser(u);
+        u.setWorkspaceId(ws.getId());
+        userRepo.save(u);
+
+        WorkspaceMemberEntity created = new WorkspaceMemberEntity();
+        created.setWorkspaceId(ws.getId());
+        created.setUserId(u.getId());
+        created.setRole("admin");
+        created.setStatus("active");
+        return memberRepo.save(created);
+    }
+
+    public List<Map<String, Object>> listWorkspacesForUser(UUID userId) {
+        List<WorkspaceMemberEntity> memberships = memberRepo.findByUserIdAndStatusOrderByCreatedAtAsc(userId, "active");
+        if (memberships.isEmpty()) return List.of();
+        List<UUID> ids = memberships.stream().map(WorkspaceMemberEntity::getWorkspaceId).toList();
+        Map<UUID, WorkspaceEntity> wsMap = new LinkedHashMap<>();
+        for (WorkspaceEntity ws : workspaceRepo.findAllById(ids)) {
+            wsMap.put(ws.getId(), ws);
+        }
+        return memberships.stream()
+                .filter(m -> wsMap.containsKey(m.getWorkspaceId()))
+                .map(m -> {
+                    WorkspaceEntity ws = wsMap.get(m.getWorkspaceId());
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", ws.getId().toString());
+                    item.put("name", ws.getName());
+                    item.put("organization", ws.getOrganization());
+                    item.put("role", normalizeRole(m.getRole()));
+                    return item;
+                })
+                .toList();
     }
 
     private WorkspaceEntity createDefaultWorkspaceForUser(UserEntity u) {
@@ -155,17 +225,29 @@ public class AuthSessionService {
             boolean mfaVerified,
             HttpServletResponse response,
             Map<String, Object> extras) {
-        if (user.getWorkspaceId() == null) {
-            WorkspaceEntity ws = createDefaultWorkspaceForUser(user);
-            user.setWorkspaceId(ws.getId());
-        }
+        return issueFullSessionForWorkspace(user, null, provider, mfaVerified, response, extras);
+    }
+
+    public Map<String, Object> issueFullSessionForWorkspace(
+            UserEntity user,
+            UUID preferredWorkspaceId,
+            String provider,
+            boolean mfaVerified,
+            HttpServletResponse response,
+            Map<String, Object> extras) {
+        WorkspaceMemberEntity activeMember = resolveActiveMembership(user, preferredWorkspaceId);
+        UUID activeWsId = activeMember.getWorkspaceId();
+        String activeRole = normalizeRole(activeMember.getRole());
+
+        user.setWorkspaceId(activeWsId);
 
         String tid = UUID.randomUUID().toString();
         String jwt = crypto.signSessionJwt(new AuthCryptoService.SessionPayload(
                 user.getId().toString(),
+                activeWsId.toString(),
                 user.getEmail(),
                 user.getName(),
-                user.getRole(),
+                activeRole,
                 provider,
                 mfaVerified,
                 tid
@@ -186,16 +268,18 @@ public class AuthSessionService {
 
         Map<String, Object> userDto = new LinkedHashMap<>();
         userDto.put("id", user.getId().toString());
-        userDto.put("workspaceId", user.getWorkspaceId().toString());
+        userDto.put("userId", user.getId().toString());
+        userDto.put("workspaceId", activeWsId.toString());
         userDto.put("email", user.getEmail());
         userDto.put("name", user.getName());
-        userDto.put("role", user.getRole());
+        userDto.put("role", activeRole);
         userDto.put("mfaEnabled", user.isMfaEnabled());
         userDto.put("provider", provider);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ok", true);
         body.put("user", userDto);
+        body.put("workspaces", listWorkspacesForUser(user.getId()));
         if (extras != null) body.putAll(extras);
         return body;
     }

@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Buildings,
+  CaretDown,
   CaretRight,
+  Check,
   List,
   MagnifyingGlass,
   ShieldCheck,
@@ -70,6 +73,7 @@ function NavLink({
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const { config, setCommandOpen } = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -233,12 +237,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               <List size={18} aria-hidden="true" />
             </button>
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
-              <Link
-                href="/workspace"
-                className="text-ink-muted hover:text-ink transition-colors shrink-0"
-              >
-                {config.workspaceName}
-              </Link>
+              <WorkspaceSwitcher fallbackName={config.workspaceName} />
               <CaretRight size={13} className="text-ink-muted shrink-0" aria-hidden="true" />
               <span className="truncate font-semibold text-ink">{currentTitle}</span>
             </nav>
@@ -263,7 +262,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main id="workspace-main" className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto">
-          {children}
+          <div key={user?.workspaceId ?? "default"}>{children}</div>
         </main>
       </div>
 
@@ -281,14 +280,120 @@ function SidebarAccountSummary({
   configWorkspaceName: string;
   configUserName: string;
 }) {
-  const { user } = useAuth();
+  const { user, workspaces } = useAuth();
   if (collapsed) return null;
+  const activeWs = workspaces.find((w) => w.id === user?.workspaceId);
   return (
     <div className="min-w-0">
-      <div className="truncate font-medium text-ink">{configWorkspaceName}</div>
-      <div className="truncate text-[11px] text-ink-muted">
-        {user?.name ?? configUserName} · Setup
+      <div className="truncate font-medium text-ink">
+        {activeWs?.name ?? configWorkspaceName}
       </div>
+      <div className="truncate text-[11px] text-ink-muted">
+        {user?.name ?? configUserName} · {(user?.role ?? "member").toUpperCase()}
+      </div>
+    </div>
+  );
+}
+
+function WorkspaceSwitcher({ fallbackName }: { fallbackName: string }) {
+  const { user, workspaces, switchWorkspace } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const activeWs = workspaces.find((w) => w.id === user?.workspaceId) ?? workspaces[0];
+  const label = activeWs?.name ?? fallbackName;
+
+  if (!user || workspaces.length <= 1) {
+    return (
+      <Link
+        href="/workspace"
+        className="text-ink-muted hover:text-ink transition-colors shrink-0 truncate max-w-[160px]"
+      >
+        {label}
+      </Link>
+    );
+  }
+
+  return (
+    <div ref={menuRef} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-subtle px-2 text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+      >
+        <Buildings size={13} className="text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+        <span className="max-w-[140px] truncate">{label}</span>
+        <CaretDown size={11} className="text-ink-muted shrink-0" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute left-0 top-10 z-50 w-64 rounded-md border border-line bg-surface p-1.5 shadow-[var(--shadow-lg)]"
+        >
+          <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+            Switch Workspace ({workspaces.length})
+          </div>
+          <div className="space-y-0.5">
+            {workspaces.map((ws) => {
+              const isCurrent = ws.id === user.workspaceId;
+              const isBusy = switchingId === ws.id;
+              return (
+                <button
+                  key={ws.id}
+                  type="button"
+                  role="menuitem"
+                  disabled={Boolean(switchingId)}
+                  onClick={async () => {
+                    if (isCurrent) {
+                      setOpen(false);
+                      return;
+                    }
+                    setSwitchingId(ws.id);
+                    const ok = await switchWorkspace(ws.id);
+                    setSwitchingId(null);
+                    if (ok) setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
+                    isCurrent
+                      ? "bg-brand-soft text-ink"
+                      : "text-ink-secondary hover:bg-hover hover:text-ink"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-ink">{ws.name}</div>
+                    <div className="truncate text-[10px] text-ink-muted">
+                      {ws.organization || "Workspace"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-secondary">
+                      {isBusy ? "..." : ws.role}
+                    </span>
+                    {isCurrent && (
+                      <Check size={13} className="text-[var(--accent-text)]" aria-hidden="true" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -44,6 +44,7 @@ public class AuthCryptoService {
 
     public record SessionPayload(
             String sub,
+            String wid,
             String email,
             String name,
             String role,
@@ -172,6 +173,9 @@ public class AuthCryptoService {
         long now = Instant.now().getEpochSecond();
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("sub", payload.sub());
+        if (payload.wid() != null && !payload.wid().isBlank()) {
+            claims.put("wid", payload.wid());
+        }
         claims.put("email", payload.email());
         claims.put("name", payload.name());
         claims.put("role", payload.role());
@@ -187,6 +191,7 @@ public class AuthCryptoService {
         JsonNode claims = verifyHs256Jwt(token);
         if (claims == null) return null;
         String sub = textOrNull(claims, "sub");
+        String wid = textOrNull(claims, "wid");
         String email = textOrNull(claims, "email");
         String name = textOrNull(claims, "name");
         String role = textOrNull(claims, "role");
@@ -198,7 +203,9 @@ public class AuthCryptoService {
         String tid = textOrNull(claims, "tid");
         boolean mfaVerified = claims.path("mfaVerified").asBoolean(false);
         return new SessionPayload(
-                sub, email, name, role,
+                sub,
+                wid != null ? wid : "",
+                email, name, role,
                 provider != null ? provider : "password",
                 mfaVerified,
                 tid != null ? tid : ""

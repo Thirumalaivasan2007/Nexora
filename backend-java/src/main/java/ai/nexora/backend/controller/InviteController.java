@@ -3,12 +3,17 @@ package ai.nexora.backend.controller;
 import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.InvitationEntity;
 import ai.nexora.backend.domain.UserEntity;
+import ai.nexora.backend.domain.WorkspaceEntity;
+import ai.nexora.backend.domain.WorkspaceMemberEntity;
 import ai.nexora.backend.repository.InvitationRepository;
 import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.repository.WorkspaceMemberRepository;
+import ai.nexora.backend.repository.WorkspaceRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
 import ai.nexora.backend.service.OtpStoreService;
+import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,6 +42,9 @@ public class InviteController {
     private final OtpStoreService otpStore;
     private final EmailService emailService;
     private final UserRepository userRepo;
+    private final WorkspaceRepository workspaceRepo;
+    private final WorkspaceMemberRepository memberRepo;
+    private final WorkspaceService workspaceService;
     private final InvitationRepository inviteRepo;
     private final NexoraProperties properties;
 
@@ -46,6 +54,9 @@ public class InviteController {
             OtpStoreService otpStore,
             EmailService emailService,
             UserRepository userRepo,
+            WorkspaceRepository workspaceRepo,
+            WorkspaceMemberRepository memberRepo,
+            WorkspaceService workspaceService,
             InvitationRepository inviteRepo,
             NexoraProperties properties) {
         this.sessionService = sessionService;
@@ -53,6 +64,9 @@ public class InviteController {
         this.otpStore = otpStore;
         this.emailService = emailService;
         this.userRepo = userRepo;
+        this.workspaceRepo = workspaceRepo;
+        this.memberRepo = memberRepo;
+        this.workspaceService = workspaceService;
         this.inviteRepo = inviteRepo;
         this.properties = properties;
     }
@@ -103,13 +117,18 @@ public class InviteController {
         Optional<UserEntity> existingOpt = userRepo.findByEmailIgnoreCase(inviteeEmail);
         if (existingOpt.isPresent()) {
             UserEntity existing = existingOpt.get();
-            if ("active".equals(existing.getStatus())) {
+            Optional<WorkspaceMemberEntity> existingMember = memberRepo
+                    .findByWorkspaceIdAndUserId(session.workspaceId(), existing.getId());
+            if (existingMember.isPresent() && "active".equals(existingMember.get().getStatus())) {
                 throw new ApiException(HttpStatus.CONFLICT,
-                        "An active user with this email already exists.");
+                        "This user is already an active member of your workspace.");
             }
-            if (existing.getWorkspaceId() != null && !existing.getWorkspaceId().equals(session.workspaceId())) {
+            if ("active".equals(existing.getStatus())
+                    && existing.getWorkspaceId() != null
+                    && existing.getWorkspaceId().equals(session.workspaceId())
+                    && existingMember.isEmpty()) {
                 throw new ApiException(HttpStatus.CONFLICT,
-                        "A pending invitation already exists for this email in another workspace.");
+                        "This user is already an active member of your workspace.");
             }
         }
 
@@ -150,12 +169,24 @@ public class InviteController {
                 ? name
                 : inviteeEmail.substring(0, inviteeEmail.indexOf('@')).replaceAll("[._-]+", " ");
 
+        UserEntity targetUser;
         if (existingOpt.isPresent()) {
-            UserEntity pendingUser = existingOpt.get();
-            pendingUser.setWorkspaceId(session.workspaceId());
-            pendingUser.setName(resolvedName);
-            pendingUser.setRole(role);
-            userRepo.save(pendingUser);
+            targetUser = existingOpt.get();
+            if ("active".equals(targetUser.getStatus())) {
+                // Ensure existing user's original workspace membership is preserved before adding pending membership here
+                if (memberRepo.findByUserIdOrderByCreatedAtAsc(targetUser.getId()).isEmpty()
+                        && targetUser.getWorkspaceId() != null) {
+                    workspaceService.ensureMembership(
+                            targetUser.getWorkspaceId(), targetUser.getId(), targetUser.getRole(), "active");
+                }
+                workspaceService.ensureMembership(session.workspaceId(), targetUser.getId(), role, "pending");
+            } else {
+                targetUser.setWorkspaceId(session.workspaceId());
+                targetUser.setName(resolvedName);
+                targetUser.setRole(role);
+                targetUser = userRepo.save(targetUser);
+                workspaceService.ensureMembership(session.workspaceId(), targetUser.getId(), role, "pending");
+            }
         } else {
             UserEntity pendingUser = new UserEntity();
             pendingUser.setWorkspaceId(session.workspaceId());
@@ -165,13 +196,16 @@ public class InviteController {
             pendingUser.setRole(role);
             pendingUser.setEmailVerified(false);
             pendingUser.setStatus("pending");
-            userRepo.save(pendingUser);
+            targetUser = userRepo.save(pendingUser);
+            workspaceService.ensureMembership(session.workspaceId(), targetUser.getId(), role, "pending");
         }
 
         List<InvitationEntity> oldPending = inviteRepo.findByEmailIgnoreCaseAndStatus(inviteeEmail, "pending");
         for (InvitationEntity prev : oldPending) {
-            prev.setStatus("revoked");
-            inviteRepo.save(prev);
+            if (prev.getWorkspaceId() != null && prev.getWorkspaceId().equals(session.workspaceId())) {
+                prev.setStatus("revoked");
+                inviteRepo.save(prev);
+            }
         }
 
         InvitationEntity inv = new InvitationEntity();
@@ -228,7 +262,7 @@ public class InviteController {
 
         inv.setStatus("revoked");
         inviteRepo.save(inv);
-        userRepo.deleteByEmailIgnoreCaseAndStatus(inv.getEmail(), "pending");
+        cleanupPendingWorkspaceMembership(inv.getWorkspaceId(), inv.getEmail());
 
         sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
                 "Revoked pending invite for " + inv.getEmail(), session.email(), Map.of());
@@ -254,20 +288,34 @@ public class InviteController {
             throw new ApiException(HttpStatus.GONE, "This invitation has expired.");
         }
 
-        return Map.of(
-                "ok", true,
-                "email", inv.getEmail(),
-                "name", inv.getName(),
-                "role", inv.getRole(),
-                "invitedBy", inv.getInvitedBy(),
-                "status", inv.getStatus(),
-                "expiresAt", inv.getExpiresAt()
-        );
+        Optional<WorkspaceEntity> wsOpt = inv.getWorkspaceId() != null
+                ? workspaceRepo.findById(inv.getWorkspaceId())
+                : Optional.empty();
+        Optional<UserEntity> userOpt = userRepo.findByEmailIgnoreCase(inv.getEmail());
+        boolean existingAccount = userOpt.isPresent() && "active".equals(userOpt.get().getStatus());
+        boolean hasPassword = existingAccount && userOpt.get().getPasswordHash() != null;
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("ok", true);
+        resp.put("email", inv.getEmail());
+        resp.put("name", inv.getName());
+        resp.put("role", inv.getRole());
+        resp.put("invitedBy", inv.getInvitedBy());
+        resp.put("status", inv.getStatus());
+        resp.put("expiresAt", inv.getExpiresAt());
+        resp.put("existingAccount", existingAccount);
+        resp.put("hasPassword", hasPassword);
+        resp.put("workspaceName", wsOpt.map(WorkspaceEntity::getName).orElse("NEXORA Workspace"));
+        resp.put("organization", wsOpt.map(WorkspaceEntity::getOrganization).orElse(""));
+        return resp;
     }
 
     @PostMapping("/accept")
     @Transactional
-    public Map<String, Object> acceptOrDecline(@RequestBody Map<String, Object> body, HttpServletResponse response) {
+    public Map<String, Object> acceptOrDecline(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         String action = body.get("action") instanceof String s ? s.trim() : "accept";
         String token = str(body.get("token"));
         if (token.isEmpty()) {
@@ -293,10 +341,59 @@ public class InviteController {
         if ("decline".equals(action)) {
             inv.setStatus("declined");
             inviteRepo.save(inv);
-            userRepo.deleteByEmailIgnoreCaseAndStatus(inv.getEmail(), "pending");
+            cleanupPendingWorkspaceMembership(inv.getWorkspaceId(), inv.getEmail());
             sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
                     "Declined workspace invite from " + inv.getInvitedBy(), inv.getEmail(), Map.of());
             return Map.of("ok", true, "declined", true);
+        }
+
+        Optional<UserEntity> existingOpt = userRepo.findByEmailIgnoreCase(inv.getEmail());
+        String normalizedRole = sessionService.normalizeRole(inv.getRole());
+
+        if (existingOpt.isPresent() && "active".equals(existingOpt.get().getStatus())) {
+            UserEntity existingUser = existingOpt.get();
+            AuthSessionService.ActiveSession currentSession = sessionService.getServerSession(request);
+            boolean signedInAsInvitee = currentSession != null
+                    && currentSession.email().equalsIgnoreCase(inv.getEmail());
+            String existingPassword = body.get("password") instanceof String s ? s : "";
+            boolean passwordMatches = existingUser.getPasswordHash() != null
+                    && !existingPassword.isEmpty()
+                    && crypto.verifyPassword(existingPassword, existingUser.getPasswordHash());
+
+            if (!signedInAsInvitee && !passwordMatches) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED,
+                        "Please sign in as " + inv.getEmail() + " (or enter your existing password) to join this workspace.");
+            }
+
+            if (memberRepo.findByUserIdOrderByCreatedAtAsc(existingUser.getId()).isEmpty()
+                    && existingUser.getWorkspaceId() != null) {
+                workspaceService.ensureMembership(
+                        existingUser.getWorkspaceId(), existingUser.getId(), existingUser.getRole(), "active");
+            }
+
+            inv.setStatus("accepted");
+            inv.setAcceptedAt(OffsetDateTime.now());
+            inviteRepo.save(inv);
+
+            workspaceService.ensureMembership(inv.getWorkspaceId(), existingUser.getId(), normalizedRole, "active");
+
+            sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
+                    "Existing user accepted invite & joined workspace (role: " + normalizedRole + ")",
+                    existingUser.getEmail(),
+                    Map.of("invitedBy", inv.getInvitedBy(), "role", normalizedRole));
+
+            if (!signedInAsInvitee && existingUser.isMfaEnabled() && existingUser.getMfaSecret() != null) {
+                existingUser.setWorkspaceId(inv.getWorkspaceId());
+                userRepo.save(existingUser);
+                return sessionService.issueMfaChallenge(existingUser, "password", response);
+            }
+
+            String provider = signedInAsInvitee ? currentSession.provider() : "invite";
+            boolean mfaVerified = !signedInAsInvitee || currentSession.mfaVerified();
+            return sessionService.issueFullSessionForWorkspace(
+                    existingUser, inv.getWorkspaceId(), provider, mfaVerified, response,
+                    Map.of("joinedExistingAccount", true)
+            );
         }
 
         String name = str(body.get("name"));
@@ -304,12 +401,6 @@ public class InviteController {
         if (name.length() < 2 || name.length() > 100 || password.length() < 8 || password.length() > 128) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "Provide your name and a password (minimum 8 characters).");
-        }
-
-        Optional<UserEntity> existingOpt = userRepo.findByEmailIgnoreCase(inv.getEmail());
-        if (existingOpt.isPresent() && "active".equals(existingOpt.get().getStatus())) {
-            throw new ApiException(HttpStatus.CONFLICT,
-                    "An active account with this email already exists. Please sign in.");
         }
 
         inv.setStatus("accepted");
@@ -321,17 +412,31 @@ public class InviteController {
         activeUser.setEmail(inv.getEmail());
         activeUser.setName(name);
         activeUser.setPasswordHash(crypto.hashPassword(password));
-        activeUser.setRole(sessionService.normalizeRole(inv.getRole()));
+        activeUser.setRole(normalizedRole);
         activeUser.setEmailVerified(true);
         activeUser.setStatus("active");
         activeUser = userRepo.save(activeUser);
 
-        sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
-                "Confirmed OK & activated account (role: " + activeUser.getRole() + ")",
-                activeUser.getEmail(),
-                Map.of("invitedBy", inv.getInvitedBy(), "role", activeUser.getRole()));
+        workspaceService.ensureMembership(inv.getWorkspaceId(), activeUser.getId(), normalizedRole, "active");
 
-        return sessionService.issueFullSession(activeUser, "invite", true, response, Map.of("firstLogin", true));
+        sessionService.recordAuthAudit(inv.getWorkspaceId(), "Auth & Security",
+                "Confirmed OK & activated account (role: " + normalizedRole + ")",
+                activeUser.getEmail(),
+                Map.of("invitedBy", inv.getInvitedBy(), "role", normalizedRole));
+
+        return sessionService.issueFullSessionForWorkspace(
+                activeUser, inv.getWorkspaceId(), "invite", true, response, Map.of("firstLogin", true));
+    }
+
+    private void cleanupPendingWorkspaceMembership(UUID workspaceId, String email) {
+        userRepo.findByEmailIgnoreCase(email).ifPresent(u -> {
+            if (workspaceId != null) {
+                memberRepo.deleteByWorkspaceIdAndUserIdAndStatus(workspaceId, u.getId(), "pending");
+            }
+            if ("pending".equals(u.getStatus()) && memberRepo.findByUserIdOrderByCreatedAtAsc(u.getId()).isEmpty()) {
+                userRepo.delete(u);
+            }
+        });
     }
 
     private static String str(Object o) {

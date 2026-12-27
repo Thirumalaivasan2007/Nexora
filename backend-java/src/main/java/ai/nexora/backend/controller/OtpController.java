@@ -114,6 +114,7 @@ public class OtpController {
             user.setEmailVerified(true);
             user.setStatus("active");
             user = userRepo.save(user);
+            workspaceService.ensureMembership(ws.getId(), user.getId(), "admin", "active");
         } else {
             user = userOpt.get();
             if (!user.isEmailVerified()) {

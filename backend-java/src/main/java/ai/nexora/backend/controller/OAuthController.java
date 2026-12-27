@@ -66,13 +66,21 @@ public class OAuthController {
     }
 
     @GetMapping("/{provider}")
-    public void startOAuth(@PathVariable String provider, HttpServletResponse response) throws Exception {
+    public void startOAuth(
+            @PathVariable String provider,
+            @RequestParam(required = false) String redirect,
+            HttpServletResponse response) throws Exception {
         String baseUrl = properties.getAppUrl();
         OAuthProviderService.OAuthConfig cfg = oauthService.getConfig(provider);
         if (cfg == null) {
             response.sendRedirect(baseUrl + "/login?error=provider_unconfigured&provider=" + enc(provider));
             return;
         }
+
+        String safeRedirect = (redirect != null && redirect.startsWith("/")
+                && !redirect.startsWith("//") && !redirect.contains("\\"))
+                ? redirect
+                : "/workspace";
 
         String state = crypto.randomHex(24);
         String codeVerifier = crypto.randomBase64Url(32);
@@ -93,7 +101,8 @@ public class OAuthController {
         byte[] stateJsonBytes = objectMapper.writeValueAsBytes(Map.of(
                 "state", state,
                 "codeVerifier", codeVerifier,
-                "provider", cfg.id()
+                "provider", cfg.id(),
+                "redirect", safeRedirect
         ));
         String encodedStateCookie = Base64.getUrlEncoder().withoutPadding().encodeToString(stateJsonBytes);
         sessionService.setCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE, encodedStateCookie, 600);
@@ -244,6 +253,7 @@ public class OAuthController {
             user.setEmailVerified(true);
             user.setStatus("active");
             user = userRepo.save(user);
+            workspaceService.ensureMembership(ws.getId(), user.getId(), "admin", "active");
         } else {
             user = existingOpt.get();
             if (!user.isEmailVerified()) {
@@ -265,19 +275,23 @@ public class OAuthController {
         }
 
         sessionService.deleteCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE);
+        String rawRedirect = parsedState.getOrDefault("redirect", "/workspace");
+        String safeRedirect = (rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") && !rawRedirect.contains("\\"))
+                ? rawRedirect
+                : "/workspace";
 
         if (user.isMfaEnabled() && user.getMfaSecret() != null) {
             sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                     "OAuth (" + cfg.name() + ") verified; awaiting 2FA", user.getEmail(), Map.of());
             sessionService.issueMfaChallenge(user, cfg.id(), response);
-            response.sendRedirect(baseUrl + "/login?step=mfa");
+            response.sendRedirect(baseUrl + "/login?step=mfa&redirect=" + enc(safeRedirect));
             return;
         }
 
         sessionService.issueFullSession(user, cfg.id(), true, response, null);
         sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
                 "Signed in via " + cfg.name() + " OAuth", user.getEmail(), Map.of());
-        response.sendRedirect(baseUrl + "/workspace");
+        response.sendRedirect(baseUrl + safeRedirect);
     }
 
     private static String enc(String val) {

@@ -162,12 +162,34 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user?.userId) return;
     let active = true;
+    const activeWsKey = "nexora-active-workspace-id";
+    try {
+      const prevWsId = localStorage.getItem(activeWsKey);
+      if (user.workspaceId && prevWsId && prevWsId !== user.workspaceId) {
+        updateConfig({
+          workspaceName: DEFAULT_CONFIG.workspaceName,
+          organization: DEFAULT_CONFIG.organization,
+          userName: user.name,
+          userEmail: user.email,
+          role: user.role.toUpperCase(),
+          connectedSources: DEFAULT_CONFIG.connectedSources,
+          activeDivisions: DEFAULT_CONFIG.activeDivisions,
+        });
+      }
+      if (user.workspaceId) {
+        localStorage.setItem(activeWsKey, user.workspaceId);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     fetch("/api/workspace", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
           data: {
             workspace?: {
+              id?: string;
               name?: string;
               organization?: string;
               connectedSources?: string[];
@@ -186,7 +208,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
               (ws.name && current.workspaceName !== ws.name) ||
               (ws.organization && current.organization !== ws.organization) ||
               current.userEmail !== user.email ||
-              current.userName !== user.name;
+              current.userName !== user.name ||
+              current.role !== user.role.toUpperCase();
             if (!changed) return;
             updateConfig({
               workspaceName: ws.name || current.workspaceName,
@@ -212,7 +235,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [user?.userId, user?.email, user?.name, user?.role, updateConfig]);
+  }, [user?.userId, user?.workspaceId, user?.email, user?.name, user?.role, updateConfig]);
 
   return (
     <WorkspaceContext.Provider

@@ -15,11 +15,15 @@ interface InviteInfo {
   invitedBy: string;
   status: string;
   expiresAt: string;
+  existingAccount?: boolean;
+  hasPassword?: boolean;
+  workspaceName?: string;
+  organization?: string;
 }
 
 export function InviteAcceptPortal({ token }: { token: string }) {
   const router = useRouter();
-  const { refreshAuth } = useAuth();
+  const { user, refreshAuth } = useAuth();
 
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -28,6 +32,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [existingPassword, setExistingPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<"accepted" | "declined" | null>(null);
@@ -46,6 +51,10 @@ export function InviteAcceptPortal({ token }: { token: string }) {
           invitedBy?: string;
           status?: string;
           expiresAt?: string;
+          existingAccount?: boolean;
+          hasPassword?: boolean;
+          workspaceName?: string;
+          organization?: string;
           error?: string;
         }) => {
           if (!active) return;
@@ -57,6 +66,10 @@ export function InviteAcceptPortal({ token }: { token: string }) {
               invitedBy: data.invitedBy ?? "",
               status: data.status ?? "pending",
               expiresAt: data.expiresAt ?? "",
+              existingAccount: Boolean(data.existingAccount),
+              hasPassword: Boolean(data.hasPassword),
+              workspaceName: data.workspaceName ?? "NEXORA Workspace",
+              organization: data.organization ?? "",
             });
             if (data.name) setName(data.name);
           } else {
@@ -75,9 +88,51 @@ export function InviteAcceptPortal({ token }: { token: string }) {
     };
   }, [token]);
 
+  const signedInAsInvitee = Boolean(
+    user && inviteInfo && user.email.toLowerCase() === inviteInfo.email.toLowerCase()
+  );
+
   const handleAccept = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (inviteInfo?.existingAccount) {
+      if (!signedInAsInvitee && inviteInfo.hasPassword && !existingPassword) {
+        setErrorMsg("Enter your existing account password or sign in first.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/auth/invite/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "accept",
+            token,
+            password: signedInAsInvitee ? "" : existingPassword,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          requiresMfa?: boolean;
+          error?: string;
+        };
+        if (!res.ok) {
+          setErrorMsg(data.error ?? "Failed to accept invitation.");
+          return;
+        }
+        if (data.requiresMfa) {
+          router.replace(`/login?step=mfa&next=${encodeURIComponent("/workspace")}`);
+          return;
+        }
+        setOutcome("accepted");
+        await refreshAuth();
+        window.setTimeout(() => router.replace("/workspace"), 1000);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (password !== confirm) {
       setErrorMsg("Passwords do not match.");
@@ -187,6 +242,13 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                     <StatusBadge tone="warning" label="Pending Your OK" />
                   </div>
                   <div className="text-ink-secondary">
+                    <span className="font-medium text-ink">Workspace:</span>{" "}
+                    <span className="font-semibold text-ink">
+                      {inviteInfo.workspaceName ?? "NEXORA Workspace"}
+                    </span>
+                    {inviteInfo.organization ? ` (${inviteInfo.organization})` : ""}
+                  </div>
+                  <div className="text-ink-secondary">
                     <span className="font-medium text-ink">Invited by:</span>{" "}
                     {inviteInfo.invitedBy}
                   </div>
@@ -211,7 +273,99 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                   </div>
                 )}
 
-                <form onSubmit={handleAccept} className="space-y-3.5">
+                {inviteInfo.existingAccount ? (
+                  <div className="space-y-4">
+                    <div className="rounded-md border border-line bg-canvas p-3 text-xs text-ink-secondary leading-relaxed">
+                      Your existing NEXORA account and current workspaces will remain completely intact. Joining adds{" "}
+                      <strong className="text-ink">{inviteInfo.workspaceName}</strong> as an additional workspace with the{" "}
+                      <strong className="capitalize text-ink">{inviteInfo.role}</strong> role.
+                    </div>
+
+                    {signedInAsInvitee ? (
+                      <form onSubmit={handleAccept} className="flex flex-col sm:flex-row gap-2">
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="lg"
+                          loading={submitting}
+                          className="flex-1"
+                        >
+                          <CheckCircle size={15} aria-hidden="true" />
+                          <span>OK — Join {inviteInfo.workspaceName}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="lg"
+                          disabled={submitting}
+                          onClick={handleDecline}
+                        >
+                          Decline
+                        </Button>
+                      </form>
+                    ) : (
+                      <div className="space-y-3">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="lg"
+                          className="w-full"
+                          onClick={() =>
+                            router.push(
+                              `/login?next=${encodeURIComponent(`/invite/${token}`)}`
+                            )
+                          }
+                        >
+                          <span>Sign in as {inviteInfo.email} to Confirm OK</span>
+                        </Button>
+
+                        {inviteInfo.hasPassword && (
+                          <form onSubmit={handleAccept} className="space-y-3 border-t border-line-subtle pt-3">
+                            <div>
+                              <label
+                                htmlFor="existing-invite-pass"
+                                className="block text-xs font-medium text-ink mb-1"
+                              >
+                                Or verify with your existing password
+                              </label>
+                              <input
+                                id="existing-invite-pass"
+                                type="password"
+                                required
+                                value={existingPassword}
+                                onChange={(e) => setExistingPassword(e.target.value)}
+                                placeholder="Enter existing account password"
+                                className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                              />
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <Button
+                                type="submit"
+                                variant="secondary"
+                                size="lg"
+                                loading={submitting}
+                                className="flex-1"
+                              >
+                                <CheckCircle size={15} aria-hidden="true" />
+                                <span>Verify &amp; Join Workspace</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="lg"
+                                disabled={submitting}
+                                onClick={handleDecline}
+                              >
+                                Decline
+                              </Button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={handleAccept} className="space-y-3.5">
                   <div>
                     <label
                       htmlFor="invite-name"
@@ -290,6 +444,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                     </Button>
                   </div>
                 </form>
+                )}
               </>
             )}
 

@@ -108,6 +108,7 @@ public class AuthController {
         created.setEmailVerified(true);
         created.setStatus("active");
         created = userRepo.save(created);
+        workspaceService.ensureMembership(ws.getId(), created.getId(), "admin", "active");
 
         sessionService.recordAuthAudit(ws.getId(), "Auth & Security",
                 "Created workspace & verified account via email OTP",
