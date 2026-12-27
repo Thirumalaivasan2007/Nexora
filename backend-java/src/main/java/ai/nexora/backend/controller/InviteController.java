@@ -10,6 +10,7 @@ import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.repository.WorkspaceRepository;
 import ai.nexora.backend.service.AuthCryptoService;
+import ai.nexora.backend.service.AuthRateLimitService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
 import ai.nexora.backend.service.OtpStoreService;
@@ -47,6 +48,7 @@ public class InviteController {
     private final WorkspaceService workspaceService;
     private final InvitationRepository inviteRepo;
     private final NexoraProperties properties;
+    private final AuthRateLimitService rateLimit;
 
     public InviteController(
             AuthSessionService sessionService,
@@ -58,7 +60,8 @@ public class InviteController {
             WorkspaceMemberRepository memberRepo,
             WorkspaceService workspaceService,
             InvitationRepository inviteRepo,
-            NexoraProperties properties) {
+            NexoraProperties properties,
+            AuthRateLimitService rateLimit) {
         this.sessionService = sessionService;
         this.crypto = crypto;
         this.otpStore = otpStore;
@@ -69,6 +72,7 @@ public class InviteController {
         this.workspaceService = workspaceService;
         this.inviteRepo = inviteRepo;
         this.properties = properties;
+        this.rateLimit = rateLimit;
     }
 
     @GetMapping
@@ -133,6 +137,7 @@ public class InviteController {
         }
 
         if ("send_admin_otp".equals(step)) {
+            rateLimit.assertOtpSendAllowed(session.email() + ":invite:" + inviteeEmail, rateLimit.extractClientIp(request));
             String code = crypto.generateNumericOtp(6);
             otpStore.createOtp(session.email(), code, "invite");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(session.email(), code, "invite authorization");

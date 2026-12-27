@@ -19,6 +19,7 @@ import { OtpCodeStage } from "./OtpCodeStage";
 
 type AuthMethod = "password" | "otp" | "sso";
 type PasswordStep = "credentials" | "otp_sent";
+type ResetStep = "none" | "request" | "verify";
 
 async function safeParseJson<T extends { error?: string }>(res: Response): Promise<T> {
   const raw = await res.text();
@@ -82,6 +83,17 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpPreview, setOtpPreview] = useState<string | null>(null);
+
+  // Forgot / Reset Password flow state
+  const [resetStep, setResetStep] = useState<ResetStep>("none");
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetPreview, setResetPreview] = useState<string | null>(null);
+  const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
+
+  // Legal / Marketing Form Consent (Signup)
+  const [agreedLegal, setAgreedLegal] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
 
   // MFA challenge state
   const [mfaCode, setMfaCode] = useState("");
@@ -155,7 +167,77 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
 
   const handlePasswordStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === "signup" && !agreedLegal) {
+      setErrorMsg("Please accept the Terms of Service and Privacy Policy to continue.");
+      return;
+    }
     await sendPasswordStepOtp();
+  };
+
+  const requestPasswordReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setSubmitting(true);
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setResetSuccessMsg(null);
+    try {
+      const res = await fetch("/api/auth/password/forgot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await safeParseJson<{
+        ok?: boolean;
+        previewCode?: string;
+        message?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok) {
+        setErrorMsg(data.error || "Unable to send password reset code.");
+        return;
+      }
+      setResetPreview(data.previewCode ?? null);
+      setResetStep("verify");
+      setInfoMsg(
+        data.message ||
+          "If an active account exists for this email, a 6-digit password reset code has been sent."
+      );
+    } catch {
+      setErrorMsg("Unable to reach authentication server. Please retry.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/auth/password/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code: resetCode, newPassword: resetNewPassword }),
+      });
+      const data = await safeParseJson<{ ok?: boolean; message?: string; error?: string }>(res);
+      if (!res.ok) {
+        setErrorMsg(data.error || "Invalid, expired, or already-used reset code.");
+        setOtpShakeTick((t) => t + 1);
+        return;
+      }
+      setResetStep("none");
+      setResetCode("");
+      setResetNewPassword("");
+      setResetPreview(null);
+      setPassword("");
+      setResetSuccessMsg(
+        data.message || "Password updated and old sessions revoked. Sign in with your new password."
+      );
+    } catch {
+      setErrorMsg("Unable to reset password right now. Please retry.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handlePasswordStep2 = async (e: React.FormEvent) => {
@@ -358,8 +440,100 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
             </div>
           )}
 
+          {resetSuccessMsg && (
+            <div
+              role="status"
+              className="rounded-md border border-[color-mix(in_srgb,var(--status-verified)_35%,transparent)] bg-[var(--status-verified-soft)] px-3.5 py-2.5 text-xs text-[var(--status-verified)]"
+            >
+              {resetSuccessMsg}
+            </div>
+          )}
+
           <Panel padded className="space-y-5">
-            {mfaRequired ? (
+            {resetStep !== "none" ? (
+              resetStep === "request" ? (
+                <form onSubmit={requestPasswordReset} className="space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-ink">Reset your password</h2>
+                    <p className="text-xs text-ink-muted mt-1">
+                      Enter your account email. We will issue a single-use 6-digit verification
+                      code and revoke old sessions once reset.
+                    </p>
+                  </div>
+                  <div>
+                    <label htmlFor="reset-email" className="block text-xs font-medium text-ink mb-1">
+                      Work Email
+                    </label>
+                    <input
+                      id="reset-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
+                    <EnvelopeSimple size={15} aria-hidden="true" />
+                    <span>Send Reset Verification Code</span>
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetStep("none");
+                      setErrorMsg(null);
+                      setInfoMsg(null);
+                    }}
+                    className="w-full text-center text-xs text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    Back to sign in
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="reset-new-pass" className="block text-xs font-medium text-ink mb-1">
+                      New Password (minimum 8 characters)
+                    </label>
+                    <input
+                      id="reset-new-pass"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder="Choose a strong new password"
+                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <OtpCodeStage
+                    email={email}
+                    value={resetCode}
+                    onChange={(code) => {
+                      setResetCode(code);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    onSubmit={confirmPasswordReset}
+                    onResend={() => requestPasswordReset()}
+                    onEditAction={() => {
+                      setResetStep("request");
+                      setResetCode("");
+                      setErrorMsg(null);
+                    }}
+                    editLabel="Change email address"
+                    submitLabel="Reset Password & Sign Out Old Sessions"
+                    submitting={submitting}
+                    previewCode={resetPreview}
+                    infoMsg={infoMsg}
+                    hasError={Boolean(errorMsg)}
+                    shakeTick={otpShakeTick}
+                    stageLabel="Single-Use Password Reset Code"
+                  />
+                </div>
+              )
+            ) : mfaRequired ? (
               <form onSubmit={handleMfaVerify} className="space-y-4 otp-stage-enter">
                 <div className="flex items-center justify-between rounded-lg border border-line bg-subtle px-3.5 py-3">
                   <div className="flex items-center gap-2.5">
@@ -504,12 +678,27 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="auth-pass"
-                            className="block text-xs font-medium text-ink mb-1"
-                          >
-                            Password
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label
+                              htmlFor="auth-pass"
+                              className="block text-xs font-medium text-ink"
+                            >
+                              Password
+                            </label>
+                            {mode === "login" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetStep("request");
+                                  setErrorMsg(null);
+                                  setResetSuccessMsg(null);
+                                }}
+                                className="text-[11px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+                              >
+                                Forgot password?
+                              </button>
+                            )}
+                          </div>
                           <input
                             id="auth-pass"
                             type="password"
@@ -524,6 +713,42 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                           />
                         </div>
+
+                        {mode === "signup" && (
+                          <div className="space-y-2 rounded-md border border-line bg-subtle p-3 text-xs text-ink-secondary">
+                            <label className="flex items-start gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                required
+                                checked={agreedLegal}
+                                onChange={(e) => setAgreedLegal(e.target.checked)}
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-line accent-[var(--accent-primary)]"
+                              />
+                              <span>
+                                I agree to the{" "}
+                                <Link href="/terms" className="text-[var(--accent-text)] hover:underline">
+                                  Terms of Service
+                                </Link>{" "}
+                                and{" "}
+                                <Link href="/privacy" className="text-[var(--accent-text)] hover:underline">
+                                  Privacy Policy
+                                </Link>
+                                .
+                              </span>
+                            </label>
+                            <label className="flex items-start gap-2 cursor-pointer text-[11px] text-ink-muted">
+                              <input
+                                type="checkbox"
+                                checked={marketingOptIn}
+                                onChange={(e) => setMarketingOptIn(e.target.checked)}
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-line accent-[var(--accent-primary)]"
+                              />
+                              <span>
+                                Send me important product and security release notices (optional).
+                              </span>
+                            </label>
+                          </div>
+                        )}
 
                         <Button
                           type="submit"
@@ -842,6 +1067,21 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
               </>
             )}
           </Panel>
+
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-ink-muted">
+            <Link href="/privacy" className="hover:text-ink hover:underline">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-ink hover:underline">
+              Terms of Service
+            </Link>
+            <Link href="/cookies" className="hover:text-ink hover:underline">
+              Cookie Policy
+            </Link>
+            <Link href="/refund-policy" className="hover:text-ink hover:underline">
+              Refund Policy
+            </Link>
+          </div>
         </div>
       </main>
     </div>

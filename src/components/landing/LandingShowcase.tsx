@@ -263,9 +263,9 @@ export function LandingShowcase() {
                         />
                       </div>
 
-                      <h3 className="text-base font-semibold text-ink">
+                      <h2 className="text-base font-semibold text-ink">
                         {activeStep.artifactTitle}
-                      </h3>
+                      </h2>
                       <p className="text-sm text-ink-secondary leading-relaxed">
                         {activeStep.summary}
                       </p>
@@ -522,6 +522,18 @@ export function LandingShowcase() {
             </Link>
             <Link href="/workspace/workflows" className="hover:text-ink">
               FlowPilot
+            </Link>
+            <Link href="/privacy" className="hover:text-ink">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-ink">
+              Terms
+            </Link>
+            <Link href="/cookies" className="hover:text-ink">
+              Cookies
+            </Link>
+            <Link href="/refund-policy" className="hover:text-ink">
+              Refund Policy
             </Link>
           </div>
         </div>

@@ -30,7 +30,7 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 space-y-6">
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">
-            Privacy Policy
+            Privacy Policy &amp; Data Governance
           </h1>
           <p className="text-xs text-ink-muted">
             Effective Date: December 2026 · NEXORA Enterprise Intelligence Platform
@@ -41,37 +41,56 @@ export default function PrivacyPage() {
           <section className="space-y-1.5">
             <h2 className="text-base font-semibold text-ink">1. Information We Collect</h2>
             <p>
-              When you register, accept a workspace invitation, or sign in via Email OTP,
-              Google OAuth, GitHub, Microsoft Entra ID, or SAML 2.0 SSO, NEXORA collects
-              your name, work email address, authentication provider identifier, and
-              assigned workspace role to provision access.
+              When you create an account, verify your email via 6-digit OTP, accept a team
+              invitation, or sign in via Google OAuth, GitHub, Microsoft Entra ID, OIDC, or SAML 2.0,
+              NEXORA collects your full name, work email address, authentication provider metadata,
+              assigned workspace role, and files or prompts you explicitly submit to workspace
+              divisions.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-semibold text-ink">2. How Data Is Used</h2>
+            <h2 className="text-base font-semibold text-ink">2. Legal Basis &amp; Purpose (GDPR / Data Protection)</h2>
             <p>
-              Account data is used solely to authenticate your workspace session, enforce
-              role-based access controls, deliver one-time verification codes and workspace
-              invitations, and store workspace documents, verification claims, and audit logs
-              explicitly submitted by authorized team members.
+              We process personal data under contractual necessity (operating your authenticated
+              workspace), legitimate security interest (preventing abuse, brute-force logins, and
+              maintaining audit trails), and explicit consent (optional product communications and
+              optional analytics). NEXORA never sells user data or shares it with ad networks.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-semibold text-ink">3. Data Storage &amp; Security</h2>
+            <h2 className="text-base font-semibold text-ink">3. Third-Party Subprocessors</h2>
+            <p>NEXORA relies on vetted infrastructure subprocessors to operate securely:</p>
+            <ul className="list-disc pl-5 space-y-1 text-xs">
+              <li><strong>Supabase (PostgreSQL &amp; Storage):</strong> Encrypted cloud database &amp; artifact storage with Row Level Security blocking unauthenticated REST queries.</li>
+              <li><strong>Vercel &amp; Render:</strong> TLS-encrypted frontend edge delivery and Java Spring Boot API compute.</li>
+              <li><strong>Google Gemini API:</strong> Document comparison, verification, and assistant inference when triggered by authorized workspace operators.</li>
+              <li><strong>Transactional Email / Identity Providers:</strong> Resend/Brevo/SMTP/Apps Script webhook for OTP delivery and Google/GitHub/Microsoft OAuth or SAML IdPs configured by your Admin.</li>
+            </ul>
+          </section>
+
+          <section className="space-y-1.5">
+            <h2 className="text-base font-semibold text-ink">4. Data Security, Retention &amp; Breach Procedure</h2>
             <p>
-              Credentials are protected with scrypt password hashing, HTTP-only signed JWT
-              session cookies, optional TOTP two-factor authentication, and TLS-encrypted
-              PostgreSQL persistence. NEXORA does not sell user data or share data with
-              advertising networks.
+              Passwords are hashed with scrypt, workspace vault secrets are encrypted using AES-256-GCM,
+              and sessions run over HTTP-only signed JWT cookies backed by server revocation.
+              One-time OTP codes expire in 10 minutes; auth sessions expire after 7 days; audit logs
+              and indexed workspace artifacts remain retained while the workspace is active. In the
+              unlikely event of a confirmed personal data breach, affected workspace administrators
+              will be notified within 72 hours with remediation steps.
             </p>
           </section>
 
           <section className="space-y-1.5">
-            <h2 className="text-base font-semibold text-ink">4. Contact</h2>
+            <h2 className="text-base font-semibold text-ink">5. Your Rights, Data Export &amp; Account Deletion</h2>
             <p>
-              For privacy or data deletion requests, contact the workspace administrator at{" "}
+              Authorized users can download a JSON export of their personal profile and membership
+              data or permanently delete their account directly inside{" "}
+              <Link href="/workspace/platform" className="text-[var(--accent-text)] hover:underline">
+                Platform -&gt; Account &amp; Privacy
+              </Link>
+              . Data Processing Agreement (DPA) requests or privacy inquiries may also be sent to{" "}
               <a
                 href="mailto:admin.zylron.feastify@gmail.com"
                 className="text-[var(--accent-text)] hover:underline"
@@ -81,6 +100,18 @@ export default function PrivacyPage() {
               .
             </p>
           </section>
+
+          <div className="border-t border-line-subtle pt-4 flex flex-wrap gap-4 text-xs">
+            <Link href="/terms" className="text-[var(--accent-text)] hover:underline">
+              Terms of Service
+            </Link>
+            <Link href="/cookies" className="text-[var(--accent-text)] hover:underline">
+              Cookie Policy
+            </Link>
+            <Link href="/refund-policy" className="text-[var(--accent-text)] hover:underline">
+              Refund Policy
+            </Link>
+          </div>
         </Panel>
       </main>
     </div>

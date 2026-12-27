@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
 import { AuthProvider } from "@/components/auth/AuthContext";
 import { WorkspaceProvider } from "@/components/workspace/WorkspaceProvider";
+import { CookieConsentBanner } from "@/components/ui/CookieConsentBanner";
 
 const schibstedGrotesk = localFont({
   src: "./fonts/schibsted-grotesk-latin-wght-normal.woff2",
@@ -59,6 +60,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
             <WorkspaceProvider>{children}</WorkspaceProvider>
+            <CookieConsentBanner />
           </AuthProvider>
         </ThemeProvider>
       </body>

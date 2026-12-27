@@ -4,11 +4,13 @@ import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.service.AuthCryptoService;
+import ai.nexora.backend.service.AuthRateLimitService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
 import ai.nexora.backend.service.OtpStoreService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -28,6 +30,7 @@ public class OtpController {
     private final OtpStoreService otpStore;
     private final EmailService emailService;
     private final AuthSessionService sessionService;
+    private final AuthRateLimitService rateLimit;
 
     public OtpController(
             UserRepository userRepo,
@@ -35,17 +38,19 @@ public class OtpController {
             AuthCryptoService crypto,
             OtpStoreService otpStore,
             EmailService emailService,
-            AuthSessionService sessionService) {
+            AuthSessionService sessionService,
+            AuthRateLimitService rateLimit) {
         this.userRepo = userRepo;
         this.workspaceService = workspaceService;
         this.crypto = crypto;
         this.otpStore = otpStore;
         this.emailService = emailService;
         this.sessionService = sessionService;
+        this.rateLimit = rateLimit;
     }
 
     @PostMapping("/request")
-    public Map<String, Object> requestOtp(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> requestOtp(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         String email = body.get("email") instanceof String s ? s.trim().toLowerCase() : "";
         if (email.length() > 180 || !email.contains("@") || !email.contains(".")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Provide a valid email address.");
@@ -58,6 +63,7 @@ public class OtpController {
         }
 
         String code = crypto.generateNumericOtp(6);
+        rateLimit.assertOtpSendAllowed(email + ":otp_login", rateLimit.extractClientIp(request));
         otpStore.createOtp(email, code, "login");
         EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "sign-in");
 

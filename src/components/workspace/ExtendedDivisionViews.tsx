@@ -16,6 +16,7 @@ import { SecurityAccessPanel } from "./SecurityAccessPanel";
 import { useWorkspace } from "./WorkspaceProvider";
 import { LearningWorkspace } from "./LearningWorkspace";
 import { DivisionGuideBanner } from "./DivisionGuideBanner";
+import { AccountPrivacyCard } from "./AccountPrivacyCard";
 import { PlatformExtensions, SecurityVaultView } from "./SecurityVaultView";
 import { CostOpsWorkspace } from "./CostOpsWorkspace";
 import {
@@ -486,6 +487,8 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
           <div id="access-control" className="min-w-0">
             <SecurityAccessPanel />
           </div>
+
+          <AccountPrivacyCard />
 
           <PlatformExtensions />
 

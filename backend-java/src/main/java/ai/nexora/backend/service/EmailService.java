@@ -1,6 +1,7 @@
 package ai.nexora.backend.service;
 
 import ai.nexora.backend.config.EnvBootstrap;
+import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.MimeMessage;
@@ -24,14 +25,27 @@ import org.springframework.web.util.HtmlUtils;
 public class EmailService {
     private final JavaMailSender mailSender;
     private final ObjectMapper objectMapper;
+    private final NexoraProperties properties;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(8))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
-    public EmailService(@Autowired(required = false) JavaMailSender mailSender, ObjectMapper objectMapper) {
+    public EmailService(
+            @Autowired(required = false) JavaMailSender mailSender,
+            ObjectMapper objectMapper,
+            @Autowired(required = false) NexoraProperties properties) {
         this.mailSender = mailSender;
         this.objectMapper = objectMapper;
+        this.properties = properties;
+    }
+
+    private boolean isLocalDevPreviewAllowed() {
+        String appUrl = properties != null ? properties.getAppUrl() : EnvBootstrap.get("NEXT_PUBLIC_APP_URL");
+        return appUrl == null
+                || appUrl.isBlank()
+                || appUrl.startsWith("http://localhost")
+                || appUrl.startsWith("http://127.0.0.1");
     }
 
     public boolean isHttpsEmailConfigured() {
@@ -93,6 +107,12 @@ public class EmailService {
                                 + "RESEND_API_KEY, or EMAIL_WEBHOOK_URL (HTTPS), or sign in with Google."
                 );
             }
+        }
+        if (!isLocalDevPreviewAllowed()) {
+            throw new ApiException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Email OTP delivery is not configured on this production host."
+            );
         }
         return new OtpDelivery("local_preview", code);
     }

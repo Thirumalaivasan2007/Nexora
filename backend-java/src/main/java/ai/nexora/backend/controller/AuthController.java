@@ -2,18 +2,30 @@ package ai.nexora.backend.controller;
 
 import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
+import ai.nexora.backend.domain.WorkspaceMemberEntity;
 import ai.nexora.backend.repository.UserRepository;
+import ai.nexora.backend.repository.WorkspaceMemberRepository;
+import ai.nexora.backend.repository.WorkspaceRepository;
 import ai.nexora.backend.service.AuthCryptoService;
+import ai.nexora.backend.service.AuthRateLimitService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
 import ai.nexora.backend.service.OtpStoreService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,29 +35,41 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final UserRepository userRepo;
+    private final WorkspaceRepository workspaceRepo;
+    private final WorkspaceMemberRepository memberRepo;
     private final WorkspaceService workspaceService;
     private final AuthCryptoService crypto;
     private final OtpStoreService otpStore;
     private final EmailService emailService;
     private final AuthSessionService sessionService;
+    private final AuthRateLimitService rateLimit;
 
     public AuthController(
             UserRepository userRepo,
+            WorkspaceRepository workspaceRepo,
+            WorkspaceMemberRepository memberRepo,
             WorkspaceService workspaceService,
             AuthCryptoService crypto,
             OtpStoreService otpStore,
             EmailService emailService,
-            AuthSessionService sessionService) {
+            AuthSessionService sessionService,
+            AuthRateLimitService rateLimit) {
         this.userRepo = userRepo;
+        this.workspaceRepo = workspaceRepo;
+        this.memberRepo = memberRepo;
         this.workspaceService = workspaceService;
         this.crypto = crypto;
         this.otpStore = otpStore;
         this.emailService = emailService;
         this.sessionService = sessionService;
+        this.rateLimit = rateLimit;
     }
 
     @PostMapping("/register")
-    public Map<String, Object> register(@RequestBody Map<String, Object> body, HttpServletResponse response) {
+    public Map<String, Object> register(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         String step = str(body.get("step"));
         String name = str(body.get("name"));
         String email = str(body.get("email")).toLowerCase();
@@ -70,6 +94,7 @@ public class AuthController {
         }
 
         if ("send_otp".equals(step)) {
+            rateLimit.assertOtpSendAllowed(email + ":register", rateLimit.extractClientIp(request));
             String code = crypto.generateNumericOtp(6);
             otpStore.createOtp(email, code, "register");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "account verification");
@@ -118,7 +143,10 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, Object> body, HttpServletResponse response) {
+    public Map<String, Object> login(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         String step = str(body.get("step"));
         String email = str(body.get("email")).toLowerCase();
         String password = body.get("password") instanceof String s ? s : "";
@@ -129,6 +157,8 @@ public class AuthController {
                     "Provide a valid email, password, and verification step.");
         }
 
+        rateLimit.assertLoginAllowed(email);
+
         Optional<UserEntity> userOpt = userRepo.findByEmailIgnoreCase(email);
         if (userOpt.isPresent() && "pending".equals(userOpt.get().getStatus())) {
             throw new ApiException(HttpStatus.FORBIDDEN,
@@ -138,12 +168,15 @@ public class AuthController {
         if (userOpt.isEmpty()
                 || userOpt.get().getPasswordHash() == null
                 || !crypto.verifyPassword(password, userOpt.get().getPasswordHash())) {
+            rateLimit.recordFailedPassword(email);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
+        rateLimit.clearFailedPassword(email);
         UserEntity user = userOpt.get();
 
         if ("send_otp".equals(step)) {
+            rateLimit.assertOtpSendAllowed(email + ":login", rateLimit.extractClientIp(request));
             String code = crypto.generateNumericOtp(6);
             otpStore.createOtp(email, code, "login");
             EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "login verification");
@@ -191,6 +224,250 @@ public class AuthController {
                 "Signed in with password + email OTP", user.getEmail(), Map.of());
 
         return sessionService.issueFullSession(user, "password", true, response, null);
+    }
+
+    @PostMapping("/password/forgot")
+    public Map<String, Object> forgotPassword(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        String email = str(body != null ? body.get("email") : null).toLowerCase();
+        if (!isValidEmail(email)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Provide a valid email address.");
+        }
+
+        rateLimit.assertOtpSendAllowed(email + ":pw_reset", rateLimit.extractClientIp(request));
+
+        Optional<UserEntity> userOpt = userRepo.findByEmailIgnoreCase(email);
+        String previewCode = null;
+        if (userOpt.isPresent() && "active".equals(userOpt.get().getStatus())) {
+            UserEntity user = userOpt.get();
+            String code = crypto.generateNumericOtp(6);
+            otpStore.createOtp(email, code, "pw_reset");
+            EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "password reset");
+            previewCode = delivery.previewCode();
+            sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
+                    "Password reset code issued (" + delivery.deliveredVia() + ")",
+                    user.getEmail(), Map.of());
+        }
+
+        // Uniform response prevents user enumeration on password reset
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("ok", true);
+        resp.put("step", "reset_otp_sent");
+        resp.put("email", email);
+        if (previewCode != null) resp.put("previewCode", previewCode);
+        resp.put("message",
+                "If an active account exists for this email, a 6-digit password reset code has been sent.");
+        return resp;
+    }
+
+    @PostMapping("/password/reset")
+    @Transactional
+    public Map<String, Object> resetPassword(
+            @RequestBody Map<String, Object> body,
+            HttpServletResponse response) {
+        String email = str(body != null ? body.get("email") : null).toLowerCase();
+        String code = str(body != null ? body.get("code") : null);
+        String newPassword = body != null && body.get("newPassword") instanceof String s ? s : "";
+
+        if (!isValidEmail(email) || !code.matches("^\\d{6}$")
+                || newPassword.length() < 8 || newPassword.length() > 128) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Provide a valid email, 6-digit reset code, and new password (minimum 8 characters).");
+        }
+
+        if (!otpStore.verifyAndConsumeOtp(email, code, "pw_reset")) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid, expired, or already-used reset code.");
+        }
+
+        UserEntity user = userRepo.findByEmailIgnoreCase(email)
+                .filter(u -> "active".equals(u.getStatus()))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
+                        "Invalid, expired, or already-used reset code."));
+
+        user.setPasswordHash(crypto.hashPassword(newPassword));
+        user.setEmailVerified(true);
+        userRepo.save(user);
+
+        // Kill all existing sessions across all browsers/devices after password reset
+        sessionService.revokeAllUserSessions(user.getId());
+        rateLimit.clearFailedPassword(email);
+        sessionService.deleteCookie(response, AuthCryptoService.SESSION_COOKIE);
+        sessionService.deleteCookie(response, AuthCryptoService.MFA_PENDING_COOKIE);
+
+        sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
+                "Password reset verified via single-use OTP; all prior sessions revoked",
+                user.getEmail(), Map.of());
+
+        return Map.of(
+                "ok", true,
+                "message", "Password updated and all prior sessions signed out. Sign in with your new password."
+        );
+    }
+
+    @PostMapping("/account/change-email")
+    @Transactional
+    public Map<String, Object> changeEmail(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        String step = str(body != null ? body.get("step") : null);
+        String newEmail = str(body != null ? body.get("newEmail") : null).toLowerCase();
+        String currentPassword = body != null && body.get("currentPassword") instanceof String s ? s : "";
+
+        if ((!"send_otp".equals(step) && !"confirm".equals(step)) || !isValidEmail(newEmail)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Provide a valid new email address and verification step.");
+        }
+        if (newEmail.equalsIgnoreCase(session.email())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "New email matches your current email.");
+        }
+        if (userRepo.findByEmailIgnoreCase(newEmail).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "That email address is already registered to another account.");
+        }
+
+        UserEntity user = userRepo.findById(session.userId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User account not found."));
+
+        // Enforce password re-verification before email changes
+        if (user.getPasswordHash() != null) {
+            if (currentPassword.isEmpty() || !crypto.verifyPassword(currentPassword, user.getPasswordHash())) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED,
+                        "Current password is required to change your account email.");
+            }
+        } else {
+            String confirmCurrent = str(body != null ? body.get("confirmCurrentEmail") : null).toLowerCase();
+            if (!confirmCurrent.equalsIgnoreCase(session.email())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Confirm your current email address to authorize this email change.");
+            }
+        }
+
+        if ("send_otp".equals(step)) {
+            rateLimit.assertOtpSendAllowed(session.email() + ":email_change", rateLimit.extractClientIp(request));
+            String code = crypto.generateNumericOtp(6);
+            otpStore.createOtp(newEmail, code, "email_change");
+            EmailService.OtpDelivery delivery = emailService.sendOtpEmail(newEmail, code, "email change verification");
+
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("ok", true);
+            resp.put("step", "otp_sent");
+            resp.put("newEmail", newEmail);
+            resp.put("deliveredVia", delivery.deliveredVia());
+            if (delivery.previewCode() != null) resp.put("previewCode", delivery.previewCode());
+            resp.put("message", "Verification code sent to " + newEmail + ".");
+            return resp;
+        }
+
+        String code = str(body != null ? body.get("code") : null);
+        if (!code.matches("^\\d{6}$") || !otpStore.verifyAndConsumeOtp(newEmail, code, "email_change")) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired verification code.");
+        }
+
+        String oldEmail = user.getEmail();
+        user.setEmail(newEmail);
+        user.setEmailVerified(true);
+        userRepo.save(user);
+
+        sessionService.revokeAllUserSessions(user.getId());
+        sessionService.recordAuthAudit(session.workspaceId(), "Auth & Security",
+                "Changed account email from " + oldEmail + " to " + newEmail,
+                newEmail, Map.of());
+
+        return sessionService.issueFullSessionForWorkspace(
+                user, session.workspaceId(), session.provider(), session.mfaVerified(), response,
+                Map.of("emailUpdated", true)
+        );
+    }
+
+    @GetMapping("/account/export")
+    public Map<String, Object> exportMyData(HttpServletRequest request) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        UserEntity user = userRepo.findById(session.userId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User account not found."));
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", user.getId().toString());
+        profile.put("name", user.getName());
+        profile.put("email", user.getEmail());
+        profile.put("emailVerified", user.isEmailVerified());
+        profile.put("mfaEnabled", user.isMfaEnabled());
+        profile.put("status", user.getStatus());
+        profile.put("createdAt", user.getCreatedAt());
+        profile.put("lastLoginAt", user.getLastLoginAt());
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ok", true);
+        payload.put("exportedAt", OffsetDateTime.now().toString());
+        payload.put("profile", profile);
+        payload.put("workspaces", sessionService.listWorkspacesForUser(user.getId()));
+        return payload;
+    }
+
+    @DeleteMapping("/account")
+    @Transactional
+    public Map<String, Object> deleteMyAccount(
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        UserEntity user = userRepo.findById(session.userId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User account not found."));
+
+        if (user.getPasswordHash() != null) {
+            String password = body != null && body.get("password") instanceof String s ? s : "";
+            if (password.isEmpty() || !crypto.verifyPassword(password, user.getPasswordHash())) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED,
+                        "Enter your current password to permanently delete your account.");
+            }
+        } else {
+            String confirmText = str(body != null ? body.get("confirmText") : null);
+            if (!"DELETE".equals(confirmText)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "Type DELETE to confirm permanent account deletion.");
+            }
+        }
+
+        List<WorkspaceMemberEntity> memberships = memberRepo.findByUserIdOrderByCreatedAtAsc(user.getId());
+        List<UUID> soloWorkspaceIds = new ArrayList<>();
+
+        for (WorkspaceMemberEntity m : memberships) {
+            if (!"active".equals(m.getStatus())) continue;
+            long activeCount = memberRepo.countByWorkspaceIdAndStatus(m.getWorkspaceId(), "active");
+            if (activeCount <= 1) {
+                soloWorkspaceIds.add(m.getWorkspaceId());
+            } else if ("admin".equals(sessionService.normalizeRole(m.getRole()))) {
+                long adminCount = memberRepo.countByWorkspaceIdAndRoleAndStatus(m.getWorkspaceId(), "admin", "active");
+                if (adminCount <= 1) {
+                    String wsName = workspaceRepo.findById(m.getWorkspaceId())
+                            .map(WorkspaceEntity::getName)
+                            .orElse("shared workspace");
+                    throw new ApiException(HttpStatus.CONFLICT,
+                            "You are the sole Admin of '" + wsName + "'. Promote another member to Admin before deleting your account.");
+                }
+            }
+        }
+
+        String deletedEmail = user.getEmail();
+        sessionService.revokeAllUserSessions(user.getId());
+        userRepo.delete(user);
+        userRepo.flush();
+
+        for (UUID soloWsId : soloWorkspaceIds) {
+            if (memberRepo.countByWorkspaceIdAndStatus(soloWsId, "active") == 0) {
+                workspaceRepo.deleteById(soloWsId);
+            }
+        }
+
+        sessionService.deleteCookie(response, AuthCryptoService.SESSION_COOKIE);
+        sessionService.deleteCookie(response, AuthCryptoService.MFA_PENDING_COOKIE);
+        sessionService.deleteCookie(response, AuthCryptoService.OAUTH_STATE_COOKIE);
+
+        return Map.of(
+                "ok", true,
+                "deletedEmail", deletedEmail,
+                "message", "Your account and personal session records have been permanently deleted."
+        );
     }
 
     private static String str(Object o) {

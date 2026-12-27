@@ -305,6 +305,11 @@ public class AuthSessionService {
         return body;
     }
 
+    public int revokeAllUserSessions(UUID userId) {
+        if (userId == null) return 0;
+        return sessionRepo.revokeAllActiveByUserId(userId, OffsetDateTime.now());
+    }
+
     public void setCookie(HttpServletResponse response, String name, String value, long maxAgeSeconds) {
         boolean secure = properties.getAppUrl().startsWith("https://");
         ResponseCookie cookie = ResponseCookie.from(name, value)
