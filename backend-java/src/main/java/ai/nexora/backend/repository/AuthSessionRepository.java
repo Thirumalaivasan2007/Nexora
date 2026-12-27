@@ -17,4 +17,14 @@ public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, 
     @Transactional
     @Query("update AuthSessionEntity s set s.revokedAt = :now where s.userId = :userId and s.revokedAt is null")
     int revokeAllActiveByUserId(@Param("userId") UUID userId, @Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Transactional
+    @Query("update AuthSessionEntity s set s.revokedAt = :now where s.tokenId = :tokenId and s.revokedAt is null")
+    int revokeByTokenId(@Param("tokenId") String tokenId, @Param("now") OffsetDateTime now);
+
+    @Modifying
+    @Transactional
+    @Query("delete from AuthSessionEntity s where s.expiresAt < :cutoff or (s.revokedAt is not null and s.revokedAt < :cutoff)")
+    int deleteStaleBefore(@Param("cutoff") OffsetDateTime cutoff);
 }

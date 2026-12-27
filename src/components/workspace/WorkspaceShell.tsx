@@ -280,10 +280,41 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="workspace-main" className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto">
+        <main id="workspace-main" className="flex-1 min-w-0 px-4 pt-6 pb-24 md:pb-8 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto">
           <div key={user?.workspaceId ?? "default"}>{children}</div>
         </main>
       </div>
+
+      {/* Floating Capsule Mobile Navigation Dock */}
+      <nav
+        aria-label="Quick mobile navigation"
+        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border border-line-strong bg-surface/90 px-2 py-1.5 shadow-[var(--shadow-lg)] backdrop-blur-md max-w-[95vw]"
+      >
+        {[
+          { href: "/workspace", id: "hub", label: "Hub" },
+          { href: "/workspace/context", id: "context", label: "Context" },
+          { href: "/workspace/developer", id: "developer", label: "Dev" },
+          { href: "/workspace/verify", id: "verify", label: "Verify" },
+          { href: "/workspace/platform", id: "platform", label: "Account" },
+        ].map((item) => {
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap ${
+                active
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-[var(--shadow-sm)]"
+                  : "text-ink-secondary hover:bg-hover hover:text-ink"
+              }`}
+            >
+              <DivisionIcon id={item.id} size={14} className="shrink-0" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
       <CommandPalette />
       <PlatformManualDrawer />

@@ -401,6 +401,12 @@ export function SecurityAccessPanel() {
           }
         />
         <div className="p-5 space-y-4 text-xs">
+          {isAdmin && !user?.mfaEnabled && (
+            <div className="rounded-md border border-[color-mix(in_srgb,var(--status-warning)_35%,transparent)] bg-[var(--status-warning-soft)] px-3.5 py-2.5 text-xs text-ink">
+              <strong className="text-[var(--status-warning)]">Admin 2FA Protection Recommended:</strong>{" "}
+              Your workspace carries Admin privileges without an authenticator app bound. Enable TOTP 2FA below to lock team invites, secrets, and RBAC settings with 2FA.
+            </div>
+          )}
           {mfaError && (
             <div className="rounded border border-[color-mix(in_srgb,var(--status-danger)_35%,transparent)] bg-[var(--status-danger-soft)] p-3 text-[var(--status-danger)]">
               {mfaError}

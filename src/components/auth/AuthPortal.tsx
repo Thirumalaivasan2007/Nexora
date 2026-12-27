@@ -63,6 +63,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
   const initialStep = searchParams.get("step");
   const errorKey = searchParams.get("error");
   const errorProvider = searchParams.get("provider");
+  const urlResetToken = searchParams.get("resetToken") || "";
+  const urlResetEmail = searchParams.get("email") || "";
 
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
   const [method, setMethod] = useState<AuthMethod>("password");
@@ -70,7 +72,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
 
   // Shared form state
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(urlResetEmail);
   const [password, setPassword] = useState("");
 
   // Password + Email OTP 2-step state
@@ -85,8 +87,9 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
   const [otpPreview, setOtpPreview] = useState<string | null>(null);
 
   // Forgot / Reset Password flow state
-  const [resetStep, setResetStep] = useState<ResetStep>("none");
+  const [resetStep, setResetStep] = useState<ResetStep>(urlResetToken ? "verify" : "none");
   const [resetCode, setResetCode] = useState("");
+  const [resetToken, setResetToken] = useState(urlResetToken);
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [resetPreview, setResetPreview] = useState<string | null>(null);
   const [resetSuccessMsg, setResetSuccessMsg] = useState<string | null>(null);
@@ -134,7 +137,14 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         mode === "signup" ? "/api/auth/register" : "/api/auth/login";
       const payload =
         mode === "signup"
-          ? { step: "send_otp", name, email, password }
+          ? {
+              step: "send_otp",
+              name,
+              email,
+              password,
+              termsAccepted: agreedLegal,
+              marketingConsent: marketingOptIn,
+            }
           : { step: "send_otp", email, password };
 
       const res = await fetch(endpoint, {
@@ -217,7 +227,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       const res = await fetch("/api/auth/password/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: resetCode, newPassword: resetNewPassword }),
+        body: JSON.stringify(
+          resetToken
+            ? { email, resetToken, newPassword: resetNewPassword }
+            : { email, code: resetCode, newPassword: resetNewPassword }
+        ),
       });
       const data = await safeParseJson<{ ok?: boolean; message?: string; error?: string }>(res);
       if (!res.ok) {
@@ -227,6 +241,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       }
       setResetStep("none");
       setResetCode("");
+      setResetToken("");
       setResetNewPassword("");
       setResetPreview(null);
       setPassword("");
@@ -250,7 +265,15 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         mode === "signup" ? "/api/auth/register" : "/api/auth/login";
       const payload =
         mode === "signup"
-          ? { step: "verify_otp", name, email, password, code: pwOtpCode }
+          ? {
+              step: "verify_otp",
+              name,
+              email,
+              password,
+              code: pwOtpCode,
+              termsAccepted: agreedLegal,
+              marketingConsent: marketingOptIn,
+            }
           : { step: "verify_otp", email, password, code: pwOtpCode };
 
       const res = await fetch(endpoint, {
@@ -488,6 +511,44 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                     className="w-full text-center text-xs text-ink-muted hover:text-ink cursor-pointer"
                   >
                     Back to sign in
+                  </button>
+                </form>
+              ) : resetToken ? (
+                <form onSubmit={confirmPasswordReset} className="space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-ink">Set a new password</h2>
+                    <p className="text-xs text-ink-muted mt-1">
+                      Single-use reset token verified from link for <span className="font-mono text-ink">{email}</span>.
+                    </p>
+                  </div>
+                  <div>
+                    <label htmlFor="reset-link-pass" className="block text-xs font-medium text-ink mb-1">
+                      New Password (minimum 8 characters)
+                    </label>
+                    <input
+                      id="reset-link-pass"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={resetNewPassword}
+                      onChange={(e) => setResetNewPassword(e.target.value)}
+                      placeholder="Choose a strong new password"
+                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                  </div>
+                  <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
+                    Reset Password &amp; Sign Out Old Sessions
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetToken("");
+                      setResetStep("request");
+                    }}
+                    className="w-full text-center text-xs text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    Use 6-digit email code instead
                   </button>
                 </form>
               ) : (
@@ -1080,6 +1141,15 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
             </Link>
             <Link href="/refund-policy" className="hover:text-ink hover:underline">
               Refund Policy
+            </Link>
+            <Link href="/dpa" className="hover:text-ink hover:underline">
+              DPA
+            </Link>
+            <Link href="/security-policy" className="hover:text-ink hover:underline">
+              Security
+            </Link>
+            <Link href="/licenses" className="hover:text-ink hover:underline">
+              Licenses
             </Link>
           </div>
         </div>

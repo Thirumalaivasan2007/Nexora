@@ -2,11 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  ArrowClockwise,
+  CheckCircle,
+  CloudArrowUp,
   FileText,
   FolderOpen,
   MagnifyingGlass,
   Plus,
   UploadSimple,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { ContextDocument } from "@/lib/nexora-data";
 import {
@@ -42,6 +46,14 @@ export function ContextWorkspace() {
   const [ingesting, setIngesting] = useState(false);
   const [scanningRepo, setScanningRepo] = useState(false);
   const [contextNotice, setContextNotice] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [pendingRetryFile, setPendingRetryFile] = useState<File | null>(null);
+  const [uploadStage, setUploadStage] = useState<{
+    status: "idle" | "uploading" | "complete" | "error";
+    fileName: string;
+    progress: number;
+    message: string;
+  }>({ status: "idle", fileName: "", progress: 0, message: "" });
   const [corpusQuestion, setCorpusQuestion] = useState("");
   const [askingAi, setAskingAi] = useState(false);
   const [aiAnswer, setAiAnswer] = useState<{
@@ -225,13 +237,26 @@ export function ContextWorkspace() {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processUploadedFile = async (file: File) => {
     const lower = file.name.toLowerCase();
     if (lower.endsWith(".pdf") || lower.endsWith(".docx")) {
       setIngesting(true);
       setContextNotice(null);
+      setPendingRetryFile(null);
+      setUploadStage({
+        status: "uploading",
+        fileName: file.name,
+        progress: 28,
+        message: "Preparing document bytes for extraction...",
+      });
+      const timer1 = window.setTimeout(() => {
+        setUploadStage((prev) =>
+          prev.status === "uploading"
+            ? { ...prev, progress: 68, message: "Extracting text & indexing into ContextOS..." }
+            : prev
+        );
+      }, 320);
+
       try {
         const fd = new FormData();
         fd.append("file", file);
@@ -251,8 +276,17 @@ export function ContextWorkspace() {
             linkedNodes: string[];
           };
         };
+        window.clearTimeout(timer1);
         if (!res.ok || !data.document) {
-          setContextNotice(data.error ?? "Failed to parse uploaded document.");
+          const errMsg = data.error ?? "Failed to parse uploaded document.";
+          setContextNotice(errMsg);
+          setPendingRetryFile(file);
+          setUploadStage({
+            status: "error",
+            fileName: file.name,
+            progress: 100,
+            message: errMsg,
+          });
         } else {
           const d = data.document;
           const entry: ContextDocument = {
@@ -269,11 +303,25 @@ export function ContextWorkspace() {
           };
           setDocuments((prev) => [entry, ...prev]);
           setSelectedDocId(entry.id);
+          setUploadStage({
+            status: "complete",
+            fileName: d.title,
+            progress: 100,
+            message: `Indexed cleanly (${d.tokenEstimate.toLocaleString()} tokens).`,
+          });
           setContextNotice(`Parsed & indexed "${d.title}" into ContextOS.`);
         }
+      } catch {
+        window.clearTimeout(timer1);
+        setPendingRetryFile(file);
+        setUploadStage({
+          status: "error",
+          fileName: file.name,
+          progress: 100,
+          message: "Connection interrupted while uploading. Click Retry.",
+        });
       } finally {
         setIngesting(false);
-        e.target.value = "";
       }
       return;
     }
@@ -289,6 +337,18 @@ export function ContextWorkspace() {
     setNewTitle(file.name);
     setNewKind(inferredKind);
     setNewContent(text.slice(0, 50_000));
+    setUploadStage({
+      status: "complete",
+      fileName: file.name,
+      progress: 100,
+      message: "Loaded into editor below — click Save to Knowledge Base.",
+    });
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await processUploadedFile(file);
     e.target.value = "";
   };
 
@@ -541,6 +601,107 @@ export function ContextWorkspace() {
       {tab === "corpus" && (
         <div className="space-y-4">
           <Panel padded>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) {
+                  void processUploadedFile(dropped);
+                }
+              }}
+              className={`mb-4 rounded-lg border border-dashed px-4 py-4 transition-all duration-200 ${
+                dragActive
+                  ? "border-[var(--accent-primary)] bg-brand-soft scale-[1.005]"
+                  : uploadStage.status === "complete"
+                  ? "border-[var(--status-verified)]/50 bg-[var(--status-verified-soft)]"
+                  : uploadStage.status === "error"
+                  ? "border-[var(--status-danger)]/50 bg-[var(--status-danger-soft)]"
+                  : "border-line-strong bg-subtle/60 hover:border-[var(--accent-primary)]"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                      uploadStage.status === "complete"
+                        ? "border-[var(--status-verified)] bg-canvas text-[var(--status-verified)]"
+                        : uploadStage.status === "error"
+                        ? "border-[var(--status-danger)] bg-canvas text-[var(--status-danger)]"
+                        : "border-line bg-surface text-[var(--accent-text)]"
+                    }`}
+                  >
+                    {uploadStage.status === "complete" ? (
+                      <CheckCircle size={20} weight="fill" aria-hidden="true" />
+                    ) : uploadStage.status === "error" ? (
+                      <WarningCircle size={20} weight="fill" aria-hidden="true" />
+                    ) : (
+                      <CloudArrowUp
+                        size={20}
+                        weight="duotone"
+                        className={uploadStage.status === "uploading" ? "animate-bounce" : ""}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-ink truncate">
+                      {uploadStage.status === "idle"
+                        ? "Drag & drop PDF, DOCX, CSV, or code files here"
+                        : uploadStage.fileName}
+                    </div>
+                    <div className="text-[11px] text-ink-muted">
+                      {uploadStage.status === "idle"
+                        ? "Files upload securely and extract readable structure into ContextOS."
+                        : uploadStage.message}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {uploadStage.status === "error" && pendingRetryFile && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void processUploadedFile(pendingRetryFile)}
+                    >
+                      <ArrowClockwise size={13} aria-hidden="true" />
+                      <span>Retry Upload</span>
+                    </Button>
+                  )}
+                  <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-hover cursor-pointer">
+                    <UploadSimple size={14} aria-hidden="true" />
+                    <span>Browse File</span>
+                    <input
+                      type="file"
+                      accept=".pdf,.docx,.txt,.md,.json,.ts,.tsx,.js,.py,.java,.sql,.csv,.yaml,.yml"
+                      onChange={handleFileUpload}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+              {uploadStage.status !== "idle" && (
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-canvas/80">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      uploadStage.status === "complete"
+                        ? "bg-[var(--status-verified)]"
+                        : uploadStage.status === "error"
+                        ? "bg-[var(--status-danger)]"
+                        : "bg-[var(--accent-primary)]"
+                    }`}
+                    style={{ width: `${uploadStage.progress}%` }}
+                  />
+                </div>
+              )}
+            </div>
+
             <form onSubmit={handleAddDocument} className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
                 <div className="flex-1">

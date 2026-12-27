@@ -58,8 +58,11 @@ public class AuthSessionController {
     }
 
     @GetMapping("/session")
-    public Map<String, Object> getSession(HttpServletRequest request) {
+    public Map<String, Object> getSession(HttpServletRequest request, HttpServletResponse response) {
         AuthSessionService.ActiveSession session = sessionService.getServerSession(request);
+        if (session != null) {
+            sessionService.rotateSessionIfRequestedOrStale(session, false, response);
+        }
         AuthCryptoService.MfaPendingPayload pendingMfa = sessionService.getPendingMfaSession(request);
 
         Map<String, Object> oauthMap = new LinkedHashMap<>();
@@ -141,6 +144,16 @@ public class AuthSessionController {
                 user, targetWsId, session.provider(), session.mfaVerified(), response,
                 Map.of("switchedWorkspace", true)
         );
+    }
+
+    @PostMapping("/refresh")
+    public Map<String, Object> refreshSession(HttpServletRequest request, HttpServletResponse response) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        boolean rotated = sessionService.rotateSessionIfRequestedOrStale(session, true, response);
+        if (!rotated) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Session could not be rotated. Please sign in again.");
+        }
+        return Map.of("ok", true, "rotated", true, "email", session.email());
     }
 
     @PostMapping("/logout")

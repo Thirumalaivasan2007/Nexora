@@ -117,6 +117,51 @@ public class EmailService {
         return new OtpDelivery("local_preview", code);
     }
 
+    public OtpDelivery sendPasswordResetEmail(String toEmail, String code, String resetUrl) {
+        String subject = "NEXORA Password Reset · " + code;
+        String text = "NEXORA — Enterprise Security\n\n"
+                + "Use this single-use 6-digit code to reset your password: " + code + "\n\n"
+                + "Or open this single-use secure reset link:\n" + resetUrl + "\n\n"
+                + "Expires in 10 minutes. All prior sessions will be signed out upon reset.";
+
+        String baseHtml = buildOtpHtmlEmail(toEmail, code, "password reset");
+        String linkBlock = "<div style=\"margin-top:16px;text-align:center;\">"
+                + "<a href=\"" + HtmlUtils.htmlEscape(resetUrl)
+                + "\" style=\"display:inline-block;padding:10px 18px;background:#2563eb;color:#ffffff;"
+                + "text-decoration:none;border-radius:8px;font-size:12px;font-weight:700;\">"
+                + "Open Single-Use Reset Link</a></div>";
+        String html = baseHtml.replace("<!-- Security Metadata Row -->", linkBlock + "\n<!-- Security Metadata Row -->");
+
+        if (isHttpsEmailConfigured()) {
+            sendViaHttpsProvider(toEmail, subject, text, html);
+            return new OtpDelivery("https", null);
+        }
+
+        if (mailSender != null
+                && !EnvBootstrap.get("SMTP_HOST").isBlank()
+                && !EnvBootstrap.get("SMTP_USER").isBlank()
+                && !EnvBootstrap.get("SMTP_PASS").isBlank()) {
+            try {
+                MimeMessage mime = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(mime, true, "UTF-8");
+                helper.setFrom(getFromAddress());
+                helper.setTo(toEmail);
+                helper.setSubject(subject);
+                helper.setText(text, html);
+                mailSender.send(mime);
+                return new OtpDelivery("smtp", null);
+            } catch (Exception e) {
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Password reset email delivery failed (" + sanitizeMailError(e) + ").");
+            }
+        }
+        if (!isLocalDevPreviewAllowed()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Password reset email delivery is not configured on this production host.");
+        }
+        return new OtpDelivery("local_preview", code);
+    }
+
     public String sendInviteEmail(String toEmail, String inviteeName, String fromAdmin, String role, String acceptUrl) {
         String safeInvitee = inviteeName == null || inviteeName.isBlank() ? toEmail : inviteeName;
         String subject = fromAdmin + " invited you to join NEXORA (" + role.toUpperCase() + ")";

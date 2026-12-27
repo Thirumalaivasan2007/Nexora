@@ -1,5 +1,6 @@
 package ai.nexora.backend.controller;
 
+import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.domain.WorkspaceMemberEntity;
@@ -10,11 +11,14 @@ import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthRateLimitService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
+import ai.nexora.backend.service.InputSanitizer;
 import ai.nexora.backend.service.OtpStoreService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,6 +47,7 @@ public class AuthController {
     private final EmailService emailService;
     private final AuthSessionService sessionService;
     private final AuthRateLimitService rateLimit;
+    private final NexoraProperties properties;
 
     public AuthController(
             UserRepository userRepo,
@@ -53,7 +58,8 @@ public class AuthController {
             OtpStoreService otpStore,
             EmailService emailService,
             AuthSessionService sessionService,
-            AuthRateLimitService rateLimit) {
+            AuthRateLimitService rateLimit,
+            NexoraProperties properties) {
         this.userRepo = userRepo;
         this.workspaceRepo = workspaceRepo;
         this.memberRepo = memberRepo;
@@ -63,6 +69,7 @@ public class AuthController {
         this.emailService = emailService;
         this.sessionService = sessionService;
         this.rateLimit = rateLimit;
+        this.properties = properties;
     }
 
     @PostMapping("/register")
@@ -71,9 +78,11 @@ public class AuthController {
             HttpServletRequest request,
             HttpServletResponse response) {
         String step = str(body.get("step"));
-        String name = str(body.get("name"));
+        String name = InputSanitizer.cleanInline(body.get("name"), 100);
         String email = str(body.get("email")).toLowerCase();
         String password = body.get("password") instanceof String s ? s : "";
+        boolean marketingConsent = Boolean.TRUE.equals(body.get("marketingConsent"));
+        boolean termsAccepted = !Boolean.FALSE.equals(body.get("termsAccepted"));
 
         if ((!"send_otp".equals(step) && !"verify_otp".equals(step))
                 || name.length() < 2 || name.length() > 100
@@ -137,7 +146,12 @@ public class AuthController {
 
         sessionService.recordAuthAudit(ws.getId(), "Auth & Security",
                 "Created workspace & verified account via email OTP",
-                created.getEmail(), Map.of("role", "admin"));
+                created.getEmail(), Map.of(
+                        "role", "admin",
+                        "termsAccepted", termsAccepted,
+                        "marketingConsent", marketingConsent,
+                        "consentRecordedAt", OffsetDateTime.now().toString()
+                ));
 
         return sessionService.issueFullSession(created, "password", true, response, null);
     }
@@ -239,14 +253,25 @@ public class AuthController {
 
         Optional<UserEntity> userOpt = userRepo.findByEmailIgnoreCase(email);
         String previewCode = null;
+        String previewResetToken = null;
         if (userOpt.isPresent() && "active".equals(userOpt.get().getStatus())) {
             UserEntity user = userOpt.get();
             String code = crypto.generateNumericOtp(6);
+            String resetToken = crypto.randomHex(24);
             otpStore.createOtp(email, code, "pw_reset");
-            EmailService.OtpDelivery delivery = emailService.sendOtpEmail(email, code, "password reset");
+            otpStore.createOtp(email, resetToken, "pw_reset_token");
+
+            String resetUrl = properties.getAppUrl()
+                    + "/login?resetToken=" + URLEncoder.encode(resetToken, StandardCharsets.UTF_8)
+                    + "&email=" + URLEncoder.encode(email, StandardCharsets.UTF_8);
+
+            EmailService.OtpDelivery delivery = emailService.sendPasswordResetEmail(email, code, resetUrl);
             previewCode = delivery.previewCode();
+            if (previewCode != null) {
+                previewResetToken = resetToken;
+            }
             sessionService.recordAuthAudit(user.getWorkspaceId(), "Auth & Security",
-                    "Password reset code issued (" + delivery.deliveredVia() + ")",
+                    "Password reset code & single-use link issued (" + delivery.deliveredVia() + ")",
                     user.getEmail(), Map.of());
         }
 
@@ -256,6 +281,7 @@ public class AuthController {
         resp.put("step", "reset_otp_sent");
         resp.put("email", email);
         if (previewCode != null) resp.put("previewCode", previewCode);
+        if (previewResetToken != null) resp.put("previewResetToken", previewResetToken);
         resp.put("message",
                 "If an active account exists for this email, a 6-digit password reset code has been sent.");
         return resp;
@@ -268,15 +294,21 @@ public class AuthController {
             HttpServletResponse response) {
         String email = str(body != null ? body.get("email") : null).toLowerCase();
         String code = str(body != null ? body.get("code") : null);
+        String resetToken = str(body != null ? body.get("resetToken") : null);
         String newPassword = body != null && body.get("newPassword") instanceof String s ? s : "";
 
-        if (!isValidEmail(email) || !code.matches("^\\d{6}$")
+        boolean hasOtp = code.matches("^\\d{6}$");
+        boolean hasToken = resetToken.matches("^[0-9a-fA-F]{48}$");
+        if (!isValidEmail(email) || (!hasOtp && !hasToken)
                 || newPassword.length() < 8 || newPassword.length() > 128) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Provide a valid email, 6-digit reset code, and new password (minimum 8 characters).");
+                    "Provide a valid email, 6-digit reset code (or reset link token), and new password (minimum 8 characters).");
         }
 
-        if (!otpStore.verifyAndConsumeOtp(email, code, "pw_reset")) {
+        boolean verified = hasToken
+                ? otpStore.verifyAndConsumeOtp(email, resetToken, "pw_reset_token")
+                : otpStore.verifyAndConsumeOtp(email, code, "pw_reset");
+        if (!verified) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid, expired, or already-used reset code.");
         }
 
@@ -289,7 +321,8 @@ public class AuthController {
         user.setEmailVerified(true);
         userRepo.save(user);
 
-        // Kill all existing sessions across all browsers/devices after password reset
+        // Invalidate any sibling OTP/link from the same reset request & kill all prior sessions
+        otpStore.invalidatePurposes(email, List.of("pw_reset", "pw_reset_token"));
         sessionService.revokeAllUserSessions(user.getId());
         rateLimit.clearFailedPassword(email);
         sessionService.deleteCookie(response, AuthCryptoService.SESSION_COOKIE);

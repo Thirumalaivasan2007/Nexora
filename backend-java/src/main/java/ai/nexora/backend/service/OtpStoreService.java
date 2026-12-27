@@ -60,6 +60,11 @@ public class OtpStoreService {
         return true;
     }
 
+    public void invalidatePurposes(String email, List<String> purposes) {
+        if (email == null || email.isBlank() || purposes == null || purposes.isEmpty()) return;
+        otpRepo.consumeAllActiveByEmailAndPurposes(email.trim().toLowerCase(), purposes, OffsetDateTime.now());
+    }
+
     public boolean markTotpBucketUsedIfFresh(UUID userId, long bucket) {
         String key = "totp:" + userId;
         String hash = crypto.sha256(String.valueOf(bucket));

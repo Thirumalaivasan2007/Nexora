@@ -7,6 +7,7 @@ import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.DatabaseHealthService;
 import ai.nexora.backend.service.DocumentParserService;
 import ai.nexora.backend.service.GeminiService;
+import ai.nexora.backend.service.InputSanitizer;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,10 +74,11 @@ public class ContextController {
     @PostMapping
     public Map<String, Object> createDocument(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin", "developer");
-        String title = body.get("title") instanceof String s ? s.trim() : "";
-        String kind = body.get("kind") instanceof String s ? s.trim() : "";
-        String division = body.get("division") instanceof String s && !s.isBlank() ? s.trim() : "ContextOS";
-        String content = body.get("content") instanceof String s ? s : "";
+        String title = InputSanitizer.cleanInline(body.get("title"), 200);
+        String kind = InputSanitizer.cleanInline(body.get("kind"), 40);
+        String division = InputSanitizer.cleanInline(body.get("division"), 80);
+        if (division.isEmpty()) division = "ContextOS";
+        String content = InputSanitizer.cleanText(body.get("content"), 200_000);
         List<String> linkedNodes = toStringList(body.get("linkedNodes"));
         if (linkedNodes.isEmpty()) linkedNodes = List.of("node-gateway", "node-auth");
 

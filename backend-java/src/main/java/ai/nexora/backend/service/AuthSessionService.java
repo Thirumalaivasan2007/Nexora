@@ -310,6 +310,28 @@ public class AuthSessionService {
         return sessionRepo.revokeAllActiveByUserId(userId, OffsetDateTime.now());
     }
 
+    public boolean rotateSessionIfRequestedOrStale(
+            ActiveSession session,
+            boolean forceRotate,
+            HttpServletResponse response) {
+        if (session == null || session.tokenId() == null || session.tokenId().isBlank()) return false;
+        Optional<AuthSessionEntity> currentOpt = sessionRepo.findByTokenId(session.tokenId());
+        if (currentOpt.isEmpty()) return false;
+        AuthSessionEntity current = currentOpt.get();
+        if (current.getRevokedAt() != null) return false;
+
+        boolean stale = current.getCreatedAt().isBefore(OffsetDateTime.now().minusHours(12));
+        if (!forceRotate && !stale) return false;
+
+        UserEntity user = userRepo.findById(session.userId()).orElse(null);
+        if (user == null || !"active".equals(user.getStatus())) return false;
+
+        sessionRepo.revokeByTokenId(session.tokenId(), OffsetDateTime.now());
+        issueFullSessionForWorkspace(
+                user, session.workspaceId(), session.provider(), session.mfaVerified(), response, Map.of());
+        return true;
+    }
+
     public void setCookie(HttpServletResponse response, String name, String value, long maxAgeSeconds) {
         boolean secure = properties.getAppUrl().startsWith("https://");
         ResponseCookie cookie = ResponseCookie.from(name, value)

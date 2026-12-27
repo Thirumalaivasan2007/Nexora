@@ -535,7 +535,22 @@ export function LandingShowcase() {
             <Link href="/refund-policy" className="hover:text-ink">
               Refund Policy
             </Link>
+            <Link href="/dpa" className="hover:text-ink">
+              DPA
+            </Link>
+            <Link href="/security-policy" className="hover:text-ink">
+              Security
+            </Link>
+            <Link href="/licenses" className="hover:text-ink">
+              Licenses
+            </Link>
           </div>
+        </div>
+        <div className="mx-auto mt-3 max-w-7xl px-4 text-[11px] text-ink-muted sm:px-6 lg:px-8">
+          Operated by NEXORA Platform · Security &amp; Privacy Contact:{" "}
+          <a href="mailto:admin.zylron.feastify@gmail.com" className="hover:text-ink underline">
+            admin.zylron.feastify@gmail.com
+          </a>
         </div>
       </footer>
     </div>
