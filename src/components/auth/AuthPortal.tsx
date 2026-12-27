@@ -9,13 +9,13 @@ import {
   GithubLogo,
   GoogleLogo,
   Key,
-  LockKey,
   ShieldCheck,
   WindowsLogo,
 } from "@phosphor-icons/react";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { Button, Panel, StatusBadge, ThemeToggle } from "@/components/ui/Primitives";
 import { useAuth } from "./AuthContext";
+import { OtpCodeStage } from "./OtpCodeStage";
 
 type AuthMethod = "password" | "otp" | "sso";
 type PasswordStep = "credentials" | "otp_sent";
@@ -85,6 +85,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
 
   // MFA challenge state
   const [mfaCode, setMfaCode] = useState("");
+  const [otpShakeTick, setOtpShakeTick] = useState(0);
 
   // SAML domain lookup
   const [ssoDomain, setSsoDomain] = useState("");
@@ -183,6 +184,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
 
       if (!res.ok) {
         setErrorMsg(data.error || "Verification failed.");
+        setOtpShakeTick((t) => t + 1);
         return;
       }
 
@@ -253,6 +255,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       }>(res);
       if (!res.ok) {
         setErrorMsg(data.error || "Invalid verification code.");
+        setOtpShakeTick((t) => t + 1);
         return;
       }
       if (data.requiresMfa) {
@@ -322,7 +325,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md space-y-5">
+        <div className="w-full max-w-[460px] space-y-5">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">
               {mfaRequired
@@ -357,7 +360,19 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
 
           <Panel padded className="space-y-5">
             {mfaRequired ? (
-              <form onSubmit={handleMfaVerify} className="space-y-4">
+              <form onSubmit={handleMfaVerify} className="space-y-4 otp-stage-enter">
+                <div className="flex items-center justify-between rounded-lg border border-line bg-subtle px-3.5 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-canvas text-[var(--accent-text)]">
+                      <ShieldCheck size={17} weight="duotone" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold text-ink">Authenticator 2FA Gate</div>
+                      <div className="text-[11px] text-ink-muted font-mono">{email || "Protected Session"}</div>
+                    </div>
+                  </div>
+                  <StatusBadge tone="info" label="TOTP Required" />
+                </div>
                 <div>
                   <label
                     htmlFor="mfa-code"
@@ -373,7 +388,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
                     placeholder="123456 or A1B2-C3D4"
-                    className="h-10 w-full rounded-md border border-line bg-canvas px-3 font-mono text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="h-11 w-full rounded-md border border-line bg-canvas px-3 text-center font-mono text-base tracking-[0.25em] text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                   />
                 </div>
                 <Button
@@ -558,80 +573,29 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         </div>
                       </form>
                     ) : (
-                      <form onSubmit={handlePasswordStep2} className="space-y-3.5">
-                        <div className="flex items-center justify-between text-xs text-ink-muted">
-                          <span>Step 2 of 2: Email OTP Verification</span>
-                          <StatusBadge tone="warning" label="Verify Email" />
-                        </div>
-
-                        {pwOtpPreview ? (
-                          <div className="rounded-md border border-[color-mix(in_srgb,var(--status-warning)_35%,transparent)] bg-[var(--status-warning-soft)] p-3 text-xs text-ink">
-                            <span className="font-medium">SMTP not configured</span> — preview
-                            OTP for <strong>{email}</strong>:{" "}
-                            <span className="font-mono font-bold tracking-widest">
-                              {pwOtpPreview}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="rounded-md border border-[color-mix(in_srgb,var(--status-verified)_35%,transparent)] bg-[var(--status-verified-soft)] p-3 text-xs text-ink">
-                            {infoMsg || `6-digit code sent to ${email}. Check your inbox.`}
-                          </div>
-                        )}
-
-                        <div>
-                          <label
-                            htmlFor="pw-otp-code"
-                            className="block text-xs font-medium text-ink mb-1"
-                          >
-                            6-Digit Email Verification Code
-                          </label>
-                          <input
-                            id="pw-otp-code"
-                            type="text"
-                            inputMode="numeric"
-                            pattern="\d{6}"
-                            required
-                            autoFocus
-                            value={pwOtpCode}
-                            onChange={(e) => setPwOtpCode(e.target.value)}
-                            placeholder="000000"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 font-mono text-sm tracking-widest text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-                          />
-                        </div>
-
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          size="lg"
-                          loading={submitting}
-                          className="w-full"
-                        >
-                          <LockKey size={15} aria-hidden="true" />
-                          <span>
-                            {mode === "signup"
-                              ? "Verify OTP & Create Account"
-                              : "Verify OTP & Sign In"}
-                          </span>
-                        </Button>
-
-                        <div className="flex items-center justify-between text-xs">
-                          <button
-                            type="button"
-                            onClick={resetPwFlow}
-                            className="text-ink-muted hover:text-ink cursor-pointer"
-                          >
-                            Edit email / password
-                          </button>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={sendPasswordStepOtp}
-                            className="font-medium text-[var(--accent-text)] hover:underline cursor-pointer disabled:opacity-50"
-                          >
-                            Resend OTP
-                          </button>
-                        </div>
-                      </form>
+                      <OtpCodeStage
+                        email={email}
+                        value={pwOtpCode}
+                        onChange={(code) => {
+                          setPwOtpCode(code);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        onSubmit={handlePasswordStep2}
+                        onResend={sendPasswordStepOtp}
+                        onEditAction={resetPwFlow}
+                        editLabel="Edit email / password"
+                        submitLabel={
+                          mode === "signup"
+                            ? "Verify OTP & Create Account"
+                            : "Verify OTP & Sign In"
+                        }
+                        submitting={submitting}
+                        previewCode={pwOtpPreview}
+                        infoMsg={infoMsg}
+                        hasError={Boolean(errorMsg)}
+                        shakeTick={otpShakeTick}
+                        stageLabel="6-Digit Email Verification Code"
+                      />
                     )}
                   </>
                 )}
@@ -669,71 +633,30 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         </Button>
                       </form>
                     ) : (
-                      <form onSubmit={handleVerifyOtp} className="space-y-3.5">
-                        {otpPreview ? (
-                          <div className="rounded-md border border-[color-mix(in_srgb,var(--status-warning)_35%,transparent)] bg-[var(--status-warning-soft)] p-3 text-xs text-ink">
-                            SMTP not configured — preview code for <strong>{email}</strong>:{" "}
-                            <span className="font-mono font-bold tracking-widest">
-                              {otpPreview}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="rounded-md border border-line bg-subtle p-3 text-xs text-ink-secondary">
-                            {infoMsg || `6-digit OTP sent to ${email}.`}
-                          </div>
-                        )}
-                        <div>
-                          <label
-                            htmlFor="otp-code"
-                            className="block text-xs font-medium text-ink mb-1"
-                          >
-                            6-Digit Verification Code
-                          </label>
-                          <input
-                            id="otp-code"
-                            type="text"
-                            inputMode="numeric"
-                            pattern="\d{6}"
-                            required
-                            autoFocus
-                            value={otpCode}
-                            onChange={(e) => setOtpCode(e.target.value)}
-                            placeholder="000000"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 font-mono text-sm tracking-widest text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-                          />
-                        </div>
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          size="lg"
-                          loading={submitting}
-                          className="w-full"
-                        >
-                          Verify OTP &amp; Sign In
-                        </Button>
-                        <div className="flex items-center justify-between text-xs">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOtpSent(false);
-                              setOtpCode("");
-                              setOtpPreview(null);
-                              setErrorMsg(null);
-                            }}
-                            className="text-ink-muted hover:text-ink cursor-pointer"
-                          >
-                            Use another email
-                          </button>
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={requestStandaloneOtp}
-                            className="font-medium text-[var(--accent-text)] hover:underline cursor-pointer disabled:opacity-50"
-                          >
-                            Resend OTP
-                          </button>
-                        </div>
-                      </form>
+                      <OtpCodeStage
+                        email={email}
+                        value={otpCode}
+                        onChange={(code) => {
+                          setOtpCode(code);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        onSubmit={handleVerifyOtp}
+                        onResend={requestStandaloneOtp}
+                        onEditAction={() => {
+                          setOtpSent(false);
+                          setOtpCode("");
+                          setOtpPreview(null);
+                          setErrorMsg(null);
+                        }}
+                        editLabel="Use another email"
+                        submitLabel="Verify OTP & Sign In"
+                        submitting={submitting}
+                        previewCode={otpPreview}
+                        infoMsg={infoMsg}
+                        hasError={Boolean(errorMsg)}
+                        shakeTick={otpShakeTick}
+                        stageLabel="6-Digit Sign-In Code"
+                      />
                     )}
                   </div>
                 )}
