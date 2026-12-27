@@ -54,7 +54,7 @@ export function CookieConsentBanner() {
       {consent === "unset" && (
         <aside
           aria-label="Cookie and privacy consent notice"
-          className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-lg border border-line-strong bg-surface p-4 shadow-[var(--shadow-lg)]"
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-lg border border-line-strong bg-surface/95 backdrop-blur-md p-4 shadow-[var(--shadow-lg)]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-ink">
@@ -78,11 +78,11 @@ export function CookieConsentBanner() {
           <p className="mt-1.5 text-xs text-ink-secondary leading-relaxed">
             NEXORA uses strictly necessary HTTP-only cookies for login security. You can also
             enable privacy-preserving Vercel Analytics. Read our{" "}
-            <Link href="/cookies" className="text-[var(--accent-text)] hover:underline">
+            <Link href="/cookies" className="text-ink font-medium underline underline-offset-2 hover:text-[var(--accent-text)]">
               Cookie Policy
             </Link>{" "}
             and{" "}
-            <Link href="/privacy" className="text-[var(--accent-text)] hover:underline">
+            <Link href="/privacy" className="text-ink font-medium underline underline-offset-2 hover:text-[var(--accent-text)]">
               Privacy Policy
             </Link>
             .
@@ -91,14 +91,14 @@ export function CookieConsentBanner() {
             <button
               type="button"
               onClick={() => saveConsent("essential")}
-              className="inline-flex h-8 items-center rounded-md border border-line bg-canvas px-3 text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+              className="inline-flex h-8 items-center rounded-md border border-line bg-canvas px-3 text-xs font-medium text-ink hover:bg-hover active:scale-[0.97] transition-[transform,background-color] duration-150 select-none touch-manipulation cursor-pointer"
             >
               Essential Only
             </button>
             <button
               type="button"
               onClick={() => saveConsent("all")}
-              className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+              className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] transition-[transform,background-color] duration-150 select-none touch-manipulation cursor-pointer"
             >
               Accept All
             </button>

@@ -171,8 +171,8 @@ export function OtpCodeStage({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4 otp-stage-enter">
-      {/* Architectural Telemetry Instrument Header */}
-      <div className="rounded-lg border border-line bg-subtle p-3.5 space-y-3">
+      {/* Architectural Glassmorphic Telemetry Header */}
+      <div className="rounded-lg border border-line-strong bg-surface/85 backdrop-blur-md p-3.5 space-y-3 shadow-[var(--shadow-md)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-[var(--accent-text)]">
@@ -343,14 +343,14 @@ export function OtpCodeStage({
               <div
                 key={idx}
                 style={{ animationDelay: `${idx * 20}ms` }}
-                className={`otp-tile-enter relative h-12 sm:h-13 rounded-md border transition-all duration-150 ${
+                className={`otp-tile-enter relative h-12 sm:h-13 rounded-md border backdrop-blur-sm transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
                   hasError
                     ? "border-[var(--status-danger)] bg-[var(--status-danger-soft)]"
                     : isFocused
-                    ? "border-[var(--accent-primary)] bg-surface ring-2 ring-[color-mix(in_srgb,var(--accent-primary)_22%,transparent)] -translate-y-0.5 shadow-[var(--shadow-sm)]"
+                    ? "border-[var(--accent-primary)] bg-surface/95 ring-2 ring-[color-mix(in_srgb,var(--accent-primary)_26%,transparent)] -translate-y-0.5 shadow-[var(--shadow-md)]"
                     : digit
-                    ? "border-[color-mix(in_srgb,var(--status-verified)_65%,transparent)] bg-surface"
-                    : "border-line bg-canvas hover:border-line-strong"
+                    ? "border-[color-mix(in_srgb,var(--status-verified)_65%,transparent)] bg-surface/90"
+                    : "border-line bg-canvas/90 hover:border-line-strong"
                 }`}
               >
                 <input
@@ -360,6 +360,7 @@ export function OtpCodeStage({
                   id={`otp-slot-${idx}`}
                   type="text"
                   inputMode="numeric"
+                  spellCheck={false}
                   autoComplete={idx === 0 ? "one-time-code" : "off"}
                   maxLength={6}
                   autoFocus={idx === 0}
@@ -369,7 +370,7 @@ export function OtpCodeStage({
                   onChange={(e) => setDigitAt(idx, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(idx, e)}
                   onPaste={(e) => handlePaste(idx, e)}
-                  className="absolute inset-0 h-full w-full bg-transparent text-center font-mono text-lg font-semibold text-transparent caret-transparent focus:outline-none"
+                  className="absolute inset-0 h-full w-full bg-transparent text-center font-mono text-base sm:text-lg font-semibold text-transparent caret-transparent focus:outline-none"
                 />
                 <div
                   aria-hidden="true"

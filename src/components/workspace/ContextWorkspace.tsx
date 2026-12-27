@@ -615,7 +615,7 @@ export function ContextWorkspace() {
                   void processUploadedFile(dropped);
                 }
               }}
-              className={`mb-4 rounded-lg border border-dashed px-4 py-4 transition-all duration-200 ${
+              className={`mb-4 rounded-lg border border-dashed px-4 py-4 transition-[transform,border-color,background-color] duration-200 ease-[var(--ease-out)] ${
                 dragActive
                   ? "border-[var(--accent-primary)] bg-brand-soft scale-[1.005]"
                   : uploadStage.status === "complete"
@@ -628,7 +628,7 @@ export function ContextWorkspace() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                    className={`relative overflow-hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                       uploadStage.status === "complete"
                         ? "border-[var(--status-verified)] bg-canvas text-[var(--status-verified)]"
                         : uploadStage.status === "error"
@@ -636,18 +636,33 @@ export function ContextWorkspace() {
                         : "border-line bg-surface text-[var(--accent-text)]"
                     }`}
                   >
-                    {uploadStage.status === "complete" ? (
-                      <CheckCircle size={20} weight="fill" aria-hidden="true" />
-                    ) : uploadStage.status === "error" ? (
-                      <WarningCircle size={20} weight="fill" aria-hidden="true" />
-                    ) : (
-                      <CloudArrowUp
-                        size={20}
-                        weight="duotone"
-                        className={uploadStage.status === "uploading" ? "animate-bounce" : ""}
+                    {uploadStage.status !== "idle" && (
+                      <span
                         aria-hidden="true"
+                        style={{ transform: `scaleY(${uploadStage.progress / 100})` }}
+                        className={`pointer-events-none absolute inset-0 origin-bottom transition-transform duration-300 ease-[var(--ease-out)] ${
+                          uploadStage.status === "complete"
+                            ? "bg-[var(--status-verified)]/20"
+                            : uploadStage.status === "error"
+                            ? "bg-[var(--status-danger)]/20"
+                            : "bg-[var(--accent-primary)]/20"
+                        }`}
                       />
                     )}
+                    <span className="relative z-10">
+                      {uploadStage.status === "complete" ? (
+                        <CheckCircle size={20} weight="fill" aria-hidden="true" />
+                      ) : uploadStage.status === "error" ? (
+                        <WarningCircle size={20} weight="fill" aria-hidden="true" />
+                      ) : (
+                        <CloudArrowUp
+                          size={20}
+                          weight="duotone"
+                          className={uploadStage.status === "uploading" ? "animate-bounce" : ""}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-ink truncate">
@@ -689,14 +704,14 @@ export function ContextWorkspace() {
               {uploadStage.status !== "idle" && (
                 <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-canvas/80">
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
+                    className={`h-full origin-left rounded-full transition-transform duration-300 ease-[var(--ease-out)] ${
                       uploadStage.status === "complete"
                         ? "bg-[var(--status-verified)]"
                         : uploadStage.status === "error"
                         ? "bg-[var(--status-danger)]"
                         : "bg-[var(--accent-primary)]"
                     }`}
-                    style={{ width: `${uploadStage.progress}%` }}
+                    style={{ transform: `scaleX(${uploadStage.progress / 100})` }}
                   />
                 </div>
               )}

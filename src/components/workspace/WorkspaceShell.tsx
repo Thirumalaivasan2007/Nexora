@@ -285,10 +285,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Floating Capsule Mobile Navigation Dock */}
+      {/* Floating Glass Capsule Mobile Navigation Dock */}
       <nav
         aria-label="Quick mobile navigation"
-        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border border-line-strong bg-surface/90 px-2 py-1.5 shadow-[var(--shadow-lg)] backdrop-blur-md max-w-[95vw]"
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border border-line-strong bg-surface/85 px-2 py-1.5 shadow-[var(--shadow-lg)] backdrop-blur-md max-w-[95vw]"
       >
         {[
           { href: "/workspace", id: "hub", label: "Hub" },
@@ -303,7 +303,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.97] select-none touch-manipulation cursor-pointer whitespace-nowrap ${
                 active
                   ? "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-[var(--shadow-sm)]"
                   : "text-ink-secondary hover:bg-hover hover:text-ink"

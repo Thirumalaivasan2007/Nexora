@@ -102,7 +102,7 @@ export function LandingShowcase() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href="/workspace"
-                  className="inline-flex h-11 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-5 text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors shadow-[var(--shadow-sm)]"
+                  className="btn-border-spin btn-ripple inline-flex h-11 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-5 text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] transition-[transform,background-color] duration-150 ease-[var(--ease-out)] select-none touch-manipulation shadow-[var(--shadow-sm)]"
                 >
                   <span>Open Workspace</span>
                   <ArrowRight size={16} aria-hidden="true" />

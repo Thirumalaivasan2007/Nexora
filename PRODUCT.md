@@ -46,13 +46,13 @@ Instead of isolated point tools or opaque single-turn chat boxes, NEXORA operate
   11. Research & Creation Intelligence — Research gap identification, paper comparison, literature synthesis, content transformation.
   12. Integration, Cost & Operations Intelligence — MCP server testing, webhook diagnosis, connector health, AI token & cloud cost forecasting.
   13. Universal Platform Capabilities — Global search, workspaces, collaboration, version comparison, templates, plugin marketplace, developer API.
-- **Honesty & Verification Constraint**: Verification outputs (`VeriFlow`) explicitly present supporting evidence, unresolved claims, and confidence levels rather than guaranteeing 100% correctness.
-- **No Unverified Backend Claims**: In this initial frontend build, interactive data, agent runs, file graphs, and verification reports use clearly realistic demonstration datasets and local interactive state rather than live external LLM/cloud billing backends.
+- **Honesty & Verification Constraint**: Verification outputs (`VeriFlow`) explicitly present supporting evidence, unresolved claims, and confidence scores rather than claiming ungrounded perfection.
+- **Production Architecture**: Backed by Java 21 Spring Boot REST services, Supabase Cloud PostgreSQL with tenant isolation (`workspace_id`), AES-256-GCM encrypted secrets vault, scrypt password hashing, TOTP 2FA, OAuth 2.0 / SAML 2.0, HTTPS OTP/invite mail delivery, and Google Gemini AI workflows.
 
 ## Evidence on Hand
 
-- Confirmed 13-division product architecture, user journey ("Ask NEXORA" natural-language cross-division execution), and 12-phase priority roadmap provided in the user brief.
-- Absence to preserve: no live customer logos, user count claims, third-party testimonials, or live production API endpoints exist yet; do not invent commercial proof.
+- Live deployed Next.js 16 frontend on Vercel and Java Spring Boot API on Render backed by Supabase Cloud PostgreSQL and Gemini AI.
+- Absence to preserve: no invented customer testimonials or third-party endorsement logos; interactive demo traces on the public landing page are clearly labeled as preview demonstrations.
 
 ## Product Principles
 

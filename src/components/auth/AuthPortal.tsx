@@ -491,10 +491,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       id="reset-email"
                       type="email"
                       required
+                      spellCheck={false}
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@company.com"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   </div>
                   <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
@@ -534,7 +536,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       value={resetNewPassword}
                       onChange={(e) => setResetNewPassword(e.target.value)}
                       placeholder="Choose a strong new password"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                   </div>
                   <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
@@ -711,10 +713,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               type="text"
                               required
                               minLength={2}
+                              autoComplete="name"
                               value={name}
                               onChange={(e) => setName(e.target.value)}
                               placeholder="Enter your full name"
-                              className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                              className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                             />
                           </div>
                         )}
@@ -730,11 +733,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             id="auth-email"
                             type="email"
                             required
+                            spellCheck={false}
                             autoComplete="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="you@company.com"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                           />
                         </div>
 
@@ -771,7 +775,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Minimum 8 characters"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                           />
                         </div>
 
@@ -787,11 +791,11 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               />
                               <span>
                                 I agree to the{" "}
-                                <Link href="/terms" className="text-[var(--accent-text)] hover:underline">
+                                <Link href="/terms" className="text-ink font-medium underline underline-offset-2 hover:text-[var(--accent-text)]">
                                   Terms of Service
                                 </Link>{" "}
                                 and{" "}
-                                <Link href="/privacy" className="text-[var(--accent-text)] hover:underline">
+                                <Link href="/privacy" className="text-ink font-medium underline underline-offset-2 hover:text-[var(--accent-text)]">
                                   Privacy Policy
                                 </Link>
                                 .

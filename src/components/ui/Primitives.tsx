@@ -42,7 +42,7 @@ export function buttonClassName(
   size: ButtonSize = "md",
   className = ""
 ) {
-  return `inline-flex items-center justify-center rounded-md font-medium transition-colors duration-150 cursor-pointer active:translate-y-px ${variantStyles[variant]} ${sizeStyles[size]} ${className}`;
+  return `inline-flex items-center justify-center rounded-md font-medium transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer select-none touch-manipulation active:scale-[0.97] ${variantStyles[variant]} ${sizeStyles[size]} ${className}`;
 }
 
 export function Button({
