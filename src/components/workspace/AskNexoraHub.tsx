@@ -187,6 +187,48 @@ export function AskNexoraHub() {
     const steps: LiveTraceStep[] = [];
 
     try {
+      // Step 0: Gemini AI Cross-Division Synthesis (POST /api/ai/ask)
+      const tAi = performance.now();
+      try {
+        const aiRes = await fetch("/api/ai/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: query }),
+        });
+        if (aiRes.ok) {
+          const aiJson = (await aiRes.json()) as {
+            aiPowered?: boolean;
+            model?: string;
+            answer?: string;
+            citations?: string[];
+            suggestedSteps?: string[];
+            confidence?: number;
+          };
+          if (aiJson.answer) {
+            steps.push({
+              id: "live-ai-synthesis",
+              divisionId: "agents",
+              divisionLabel: aiJson.aiPowered ? "NEXORA AI (Gemini)" : "Workspace AI",
+              href: "/workspace/context",
+              status: "verified",
+              durationMs: Math.max(1, Math.round(performance.now() - tAi)),
+              summary: aiJson.answer,
+              artifactTitle: `AI Synthesis (${aiJson.model ?? "gemini"} · ${aiJson.confidence ?? 85}% confidence)`,
+              artifactDetail:
+                Array.isArray(aiJson.suggestedSteps) && aiJson.suggestedSteps.length > 0
+                  ? `Recommended Next Steps:\n• ${aiJson.suggestedSteps.join("\n• ")}`
+                  : aiJson.answer,
+              citations:
+                Array.isArray(aiJson.citations) && aiJson.citations.length > 0
+                  ? aiJson.citations
+                  : ["/api/ai/ask"],
+            });
+          }
+        }
+      } catch {
+        // Non-blocking AI step
+      }
+
       // Step 1: Query real ContextOS documents
       const tCtx = performance.now();
       const ctxRes = await fetch(`/api/context?q=${encodeURIComponent(query)}`, {
@@ -406,13 +448,13 @@ export function AskNexoraHub() {
       {/* Live Workspace Telemetry Counters */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
         <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Indexed Docs (DB)</div>
+          <div className="text-ink-muted">Indexed Docs</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
             {counts.docs}
           </div>
         </div>
         <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Verified Claims (DB)</div>
+          <div className="text-ink-muted">Verified Claims</div>
           <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
             {counts.claims}
           </div>

@@ -7,6 +7,7 @@ import ai.nexora.backend.repository.VerificationClaimRepository;
 import ai.nexora.backend.service.AnalyzersService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.DatabaseHealthService;
+import ai.nexora.backend.service.GeminiService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,6 +29,7 @@ public class VerifyController {
     private final ContextDocumentRepository docRepo;
     private final VerificationClaimRepository claimRepo;
     private final AnalyzersService analyzers;
+    private final GeminiService geminiService;
 
     public VerifyController(
             AuthSessionService sessionService,
@@ -35,13 +37,15 @@ public class VerifyController {
             WorkspaceService workspaceService,
             ContextDocumentRepository docRepo,
             VerificationClaimRepository claimRepo,
-            AnalyzersService analyzers) {
+            AnalyzersService analyzers,
+            GeminiService geminiService) {
         this.sessionService = sessionService;
         this.healthService = healthService;
         this.workspaceService = workspaceService;
         this.docRepo = docRepo;
         this.claimRepo = claimRepo;
         this.analyzers = analyzers;
+        this.geminiService = geminiService;
     }
 
     @GetMapping
@@ -80,7 +84,11 @@ public class VerifyController {
             } catch (Exception ignored) {}
         }
 
-        AnalyzersService.ClaimVerificationResult verified = analyzers.verifyClaimDeterministically(claim, docsForCheck);
+        final List<AnalyzersService.ClaimDoc> finalDocsForCheck = docsForCheck;
+        java.util.Optional<AnalyzersService.ClaimVerificationResult> aiVerified = geminiService.verifyClaim(claim, finalDocsForCheck);
+        boolean aiPowered = aiVerified.isPresent();
+        AnalyzersService.ClaimVerificationResult verified = aiVerified
+                .orElseGet(() -> analyzers.verifyClaimDeterministically(claim, finalDocsForCheck));
 
         if (health.connected() && ws != null) {
             try {
@@ -95,16 +103,18 @@ public class VerifyController {
                 entity = claimRepo.save(entity);
 
                 workspaceService.recordAudit(ws.getId(), "VeriFlow",
-                        "Verified claim (" + verified.status() + ", " + verified.confidence() + "%)",
+                        "Verified claim (" + verified.status() + ", " + verified.confidence() + "%"
+                                + (aiPowered ? ", Gemini AI" : "") + ")",
                         session.name(),
-                        Map.of("citation", verified.citation()));
+                        Map.of("citation", verified.citation(), "aiPowered", aiPowered));
 
-                return Map.of("persisted", true, "result", entity, "health", health.toMap());
+                return Map.of("persisted", true, "aiPowered", aiPowered, "result", entity, "health", health.toMap());
             } catch (Exception ignored) {}
         }
 
         return Map.of(
                 "persisted", false,
+                "aiPowered", aiPowered,
                 "result", Map.of(
                         "id", "cl-live-" + System.currentTimeMillis(),
                         "claim", verified.claim(),

@@ -47,12 +47,14 @@ export function DeveloperWorkspace() {
   const [scanPersist, setScanPersist] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<LiveRepoScan | null>(null);
+  const [scanAiSummary, setScanAiSummary] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
 
   const runLiveScan = async (e: React.FormEvent) => {
     e.preventDefault();
     setScanning(true);
     setScanError(null);
+    setScanAiSummary(null);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
@@ -65,12 +67,14 @@ export function DeveloperWorkspace() {
       });
       const data = (await res.json()) as {
         scan?: LiveRepoScan;
+        aiSummary?: string | null;
         error?: string;
       };
       if (!res.ok || !data.scan) {
         setScanError(data.error || "Unable to analyze workspace artifacts.");
       } else {
         setScanResult(data.scan);
+        setScanAiSummary(data.aiSummary ?? null);
       }
     } catch {
       setScanError("Request to /api/scan failed.");
@@ -324,6 +328,12 @@ export function DeveloperWorkspace() {
                   />
                 }
               />
+              {scanAiSummary && (
+                <div className="border-b border-line bg-brand-soft px-4 py-3 text-xs text-ink">
+                  <span className="font-semibold text-[var(--accent-text)]">Gemini Review: </span>
+                  {scanAiSummary}
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-line bg-subtle text-ink-muted">

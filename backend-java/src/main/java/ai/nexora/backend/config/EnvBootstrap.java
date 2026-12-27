@@ -81,6 +81,8 @@ public final class EnvBootstrap {
         }
         System.setProperty("nexora.workspace-root", workspaceRoot);
 
+        setIfPresent("GEMINI_API_KEY", "nexora.gemini-api-key");
+        setIfPresent("GEMINI_MODEL", "nexora.gemini-model");
         boolean aiConfigured = !get("OPENAI_API_KEY").isBlank() || !get("GEMINI_API_KEY").isBlank();
         System.setProperty("nexora.ai-configured", String.valueOf(aiConfigured));
 

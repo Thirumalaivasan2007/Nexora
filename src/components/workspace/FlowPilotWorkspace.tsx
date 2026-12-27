@@ -55,7 +55,7 @@ export function FlowPilotWorkspace() {
               schedule: w.schedule,
               webhookPath: w.webhookPath,
               active: w.active,
-              successRate: "Cloud PG",
+              successRate: "Synced",
               lastRun: "Saved",
               nodes: w.nodes,
             }));
@@ -83,38 +83,71 @@ export function FlowPilotWorkspace() {
   const handleCompileNaturalLanguage = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
-    const segments = nlPrompt
-      .split(/->|then|,/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (segments.length < 2) {
-      setNotice("Enter at least 2 steps separated by '->' (e.g. Scan Repo -> Verify Claims).");
+    const goal = nlPrompt.trim();
+    if (goal.length < 4) {
+      setNotice("Describe the automation goal or enter steps separated by '->'.");
       return;
     }
 
-    const compiledNodes: WorkflowNodeItem[] = segments.map((label, index) => ({
-      id: `nl-${Date.now()}-${index}`,
-      label,
-      kind:
-        index === 0
-          ? "Trigger"
-          : label.toLowerCase().includes("verify") ||
-            label.toLowerCase().includes("check")
-          ? "Verify"
-          : index === segments.length - 1
-          ? "Action"
-          : "Transform",
-      division:
-        label.toLowerCase().includes("verify")
-          ? "VeriFlow"
-          : label.toLowerCase().includes("extract") || label.toLowerCase().includes("scan")
-          ? "ContextOS"
-          : "FlowPilot",
-      detail: `Compiled step: "${label}".`,
-      retryPolicy: "2 retries · auto-recover",
-    }));
+    let compiledNodes: WorkflowNodeItem[] = [];
+    let compiledByAi = false;
 
-    const flowName = `${segments[0]} -> ${segments[segments.length - 1]}`;
+    try {
+      const aiRes = await fetch("/api/ai/workflow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: goal }),
+      });
+      if (aiRes.ok) {
+        const aiData = (await aiRes.json()) as {
+          aiPowered?: boolean;
+          nodes?: WorkflowNodeItem[];
+        };
+        if (aiData.aiPowered && Array.isArray(aiData.nodes) && aiData.nodes.length >= 2) {
+          compiledNodes = aiData.nodes;
+          compiledByAi = true;
+        }
+      }
+    } catch {
+      // Fallback to deterministic parser below
+    }
+
+    if (compiledNodes.length === 0) {
+      const segments = goal
+        .split(/->|then|,/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (segments.length < 2) {
+        setNotice("Enter a descriptive goal or at least 2 steps separated by '->'.");
+        return;
+      }
+
+      compiledNodes = segments.map((label, index) => ({
+        id: `nl-${Date.now()}-${index}`,
+        label,
+        kind:
+          index === 0
+            ? "Trigger"
+            : label.toLowerCase().includes("verify") ||
+              label.toLowerCase().includes("check")
+            ? "Verify"
+            : index === segments.length - 1
+            ? "Action"
+            : "Transform",
+        division:
+          label.toLowerCase().includes("verify")
+            ? "VeriFlow"
+            : label.toLowerCase().includes("extract") || label.toLowerCase().includes("scan")
+            ? "ContextOS"
+            : "FlowPilot",
+        detail: `Compiled step: "${label}".`,
+        retryPolicy: "2 retries · auto-recover",
+      }));
+    }
+
+    const flowName = compiledByAi
+      ? `${compiledNodes[0].label} -> ${compiledNodes[compiledNodes.length - 1].label}`
+      : `${compiledNodes[0].label} -> ${compiledNodes[compiledNodes.length - 1].label}`;
     const webhookPath = `/hooks/v1/workflow/${workflows.length + 1}`;
     let savedId = `flow-${Date.now()}`;
     let persistedToDb = false;
@@ -154,7 +187,7 @@ export function FlowPilotWorkspace() {
       schedule: "On-demand / Webhook",
       webhookPath,
       active: true,
-      successRate: persistedToDb ? "Cloud PG" : "Session",
+      successRate: persistedToDb ? (compiledByAi ? "Gemini AI" : "Synced") : "Session",
       lastRun: "Not run yet",
       nodes: compiledNodes,
     };
@@ -263,14 +296,14 @@ export function FlowPilotWorkspace() {
               htmlFor="nl-workflow"
               className="block text-xs font-semibold text-ink mb-1"
             >
-              Create Workflow from Natural Language (use &ldquo;-&gt;&rdquo; between steps)
+              Create Workflow from Natural Language (Gemini AI or &ldquo;-&gt;&rdquo; steps)
             </label>
             <input
               id="nl-workflow"
               type="text"
               value={nlPrompt}
               onChange={(e) => setNlPrompt(e.target.value)}
-              placeholder="e.g. Scan Repository -> Verify Claims -> Export Summary"
+              placeholder="e.g. Scan uploaded architecture docs for secrets, verify claims, and publish audit summary"
               className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>

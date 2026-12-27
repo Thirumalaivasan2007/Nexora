@@ -42,6 +42,13 @@ export function ContextWorkspace() {
   const [scanningRepo, setScanningRepo] = useState(false);
   const [contextNotice, setContextNotice] = useState<string | null>(null);
   const [corpusQuestion, setCorpusQuestion] = useState("");
+  const [askingAi, setAskingAi] = useState(false);
+  const [aiAnswer, setAiAnswer] = useState<{
+    answer: string;
+    citations: string[];
+    model: string;
+    aiPowered: boolean;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/context", { cache: "no-store" })
@@ -73,7 +80,7 @@ export function ContextWorkspace() {
               tokens: d.tokenEstimate,
               updatedAt: d.createdAt
                 ? new Date(d.createdAt).toLocaleDateString()
-                : "Cloud PG",
+                : "Synced",
               status: d.status,
               summary: d.summary,
               excerpt: d.content.slice(0, 260),
@@ -186,7 +193,7 @@ export function ContextWorkspace() {
         division: "Uploaded Context",
         tokens:
           data.document?.tokenEstimate ?? Math.max(1, Math.round(content.length / 4)),
-        updatedAt: data.persisted ? "Cloud PG" : "Session only",
+        updatedAt: data.persisted ? "Synced" : "Session only",
         status: data.document?.status ?? "Indexed",
         summary: data.document?.summary ?? content.slice(0, 140),
         excerpt: content.slice(0, 260),
@@ -578,7 +585,7 @@ export function ContextWorkspace() {
               {filteredDocs.length === 0 ? (
                 <div className="px-5 py-10 text-center text-xs text-ink-muted">
                   No artifacts indexed yet. Upload or paste a document above, or click{" "}
-                  <strong className="text-ink">Scan Workspace src/</strong> to index real codebase files.
+                  <strong className="text-ink">Analyze Workspace Artifacts</strong> to inspect artifacts.
                 </div>
               ) : (
                 filteredDocs.map((doc) => (
@@ -626,26 +633,90 @@ export function ContextWorkspace() {
             description="Searches across your real uploaded files and scanned repository documents."
           />
           <div className="p-5 space-y-5">
-            <div>
-              <label
-                htmlFor="corpus-query"
-                className="block text-xs font-medium text-ink mb-1.5"
-              >
-                Query Project Memory
-              </label>
-              <input
-                id="corpus-query"
-                type="text"
-                value={corpusQuestion}
-                onChange={(e) => setCorpusQuestion(e.target.value)}
-                className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-                placeholder="Type keywords (e.g. schema, saml, login, verify)..."
-              />
-            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const q = corpusQuestion.trim();
+                if (q.length < 2) return;
+                setAskingAi(true);
+                try {
+                  const res = await fetch("/api/ai/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ prompt: q }),
+                  });
+                  if (res.ok) {
+                    const data = (await res.json()) as {
+                      answer?: string;
+                      citations?: string[];
+                      model?: string;
+                      aiPowered?: boolean;
+                    };
+                    if (data.answer) {
+                      setAiAnswer({
+                        answer: data.answer,
+                        citations: Array.isArray(data.citations) ? data.citations : [],
+                        model: data.model ?? "gemini",
+                        aiPowered: Boolean(data.aiPowered),
+                      });
+                    }
+                  }
+                } finally {
+                  setAskingAi(false);
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end"
+            >
+              <div className="flex-1">
+                <label
+                  htmlFor="corpus-query"
+                  className="block text-xs font-medium text-ink mb-1.5"
+                >
+                  Ask Project Memory (AI Synthesis + Chunk Search)
+                </label>
+                <input
+                  id="corpus-query"
+                  type="text"
+                  value={corpusQuestion}
+                  onChange={(e) => setCorpusQuestion(e.target.value)}
+                  className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  placeholder="Ask a question across your workspace docs (e.g. summarize our auth requirements)..."
+                />
+              </div>
+              <Button type="submit" variant="primary" size="md" loading={askingAi}>
+                <span>Ask AI</span>
+              </Button>
+            </form>
+
+            {aiAnswer && (
+              <div className="rounded-md border border-[var(--accent-primary)]/40 bg-brand-soft p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">
+                    {aiAnswer.aiPowered ? "Gemini Workspace Answer" : "Workspace Synthesis"}
+                  </span>
+                  <StatusBadge tone="verified" label={aiAnswer.model} />
+                </div>
+                <p className="text-sm text-ink leading-relaxed whitespace-pre-line">
+                  {aiAnswer.answer}
+                </p>
+                {aiAnswer.citations.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {aiAnswer.citations.map((cit) => (
+                      <span
+                        key={cit}
+                        className="rounded border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+                      >
+                        {cit}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {documents.length === 0 ? (
               <div className="rounded border border-dashed border-line p-6 text-center text-xs text-ink-muted">
-                No indexed artifacts available yet. Scan `src/` or ingest a file first.
+                No indexed artifacts available yet. Upload or paste a document first.
               </div>
             ) : !corpusQuestion.trim() ? (
               <div className="rounded border border-line bg-subtle p-4 text-xs text-ink-muted">

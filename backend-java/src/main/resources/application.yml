@@ -27,4 +27,6 @@ nexora:
   auth-secret: ${AUTH_SECRET:}
   supabase-url: ${NEXT_PUBLIC_SUPABASE_URL:}
   supabase-key: ${SUPABASE_SERVICE_ROLE_KEY:${NEXT_PUBLIC_SUPABASE_ANON_KEY:}}
+  gemini-api-key: ${GEMINI_API_KEY:}
+  gemini-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   ai-configured: ${AI_CONFIGURED:false}

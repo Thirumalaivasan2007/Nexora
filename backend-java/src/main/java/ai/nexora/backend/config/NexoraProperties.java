@@ -12,6 +12,8 @@ public class NexoraProperties {
     private boolean dbConfigured = false;
     private String dbProvider = "unconfigured";
     private boolean aiConfigured = false;
+    private String geminiApiKey = "";
+    private String geminiModel = "gemini-3.5-flash-lite";
 
     public String getAppUrl() {
         return appUrl == null ? "http://localhost:3000" : appUrl.trim().replaceAll("/+$", "");
@@ -75,5 +77,21 @@ public class NexoraProperties {
 
     public void setAiConfigured(boolean aiConfigured) {
         this.aiConfigured = aiConfigured;
+    }
+
+    public String getGeminiApiKey() {
+        return geminiApiKey;
+    }
+
+    public void setGeminiApiKey(String geminiApiKey) {
+        this.geminiApiKey = geminiApiKey;
+    }
+
+    public String getGeminiModel() {
+        return (geminiModel == null || geminiModel.isBlank()) ? "gemini-3.5-flash-lite" : geminiModel.trim();
+    }
+
+    public void setGeminiModel(String geminiModel) {
+        this.geminiModel = geminiModel;
     }
 }

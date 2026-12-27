@@ -8,10 +8,12 @@ import ai.nexora.backend.repository.SecurityFindingRepository;
 import ai.nexora.backend.service.AnalyzersService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.DatabaseHealthService;
+import ai.nexora.backend.service.GeminiService;
 import ai.nexora.backend.service.WorkspaceService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +30,7 @@ public class ScanController {
     private final WorkspaceService workspaceService;
     private final SecurityFindingRepository findingRepo;
     private final ContextDocumentRepository docRepo;
+    private final GeminiService geminiService;
 
     public ScanController(
             AuthSessionService sessionService,
@@ -35,13 +38,15 @@ public class ScanController {
             DatabaseHealthService healthService,
             WorkspaceService workspaceService,
             SecurityFindingRepository findingRepo,
-            ContextDocumentRepository docRepo) {
+            ContextDocumentRepository docRepo,
+            GeminiService geminiService) {
         this.sessionService = sessionService;
         this.analyzers = analyzers;
         this.healthService = healthService;
         this.workspaceService = workspaceService;
         this.findingRepo = findingRepo;
         this.docRepo = docRepo;
+        this.geminiService = geminiService;
     }
 
     @PostMapping
@@ -112,6 +117,12 @@ public class ScanController {
             }
         }
 
-        return Map.of("persisted", persisted, "health", health.toMap(), "scan", scanResult);
+        String aiSummary = geminiService.summarizeCodeScan(scopeLabel, scanResult, artifacts).orElse(null);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("persisted", persisted);
+        resp.put("health", health.toMap());
+        resp.put("scan", scanResult);
+        resp.put("aiSummary", aiSummary);
+        return resp;
     }
 }

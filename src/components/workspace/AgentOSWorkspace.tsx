@@ -101,21 +101,40 @@ export function AgentOSWorkspace() {
       const scanRes = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ directory: "src", persistToContext: false }),
+        body: JSON.stringify({ persistToContext: false }),
       });
       const scanData = await scanRes.json();
       if (scanRes.ok && scanData?.scan) {
         nextLogs.push({
           ok: true,
-          text: `[${stamp()}] Repo Analyzer (/api/scan) -> Inspected ${scanData.scan.fileCount} files (${scanData.scan.totalLines} lines, ${scanData.scan.secretFindings.length} secret alerts).`,
+          text: `[${stamp()}] Workspace Analyzer (/api/scan) -> Inspected ${scanData.scan.fileCount} artifacts (${scanData.scan.totalLines} lines, ${scanData.scan.secretFindings.length} secret alerts).`,
         });
       } else {
         nextLogs.push({
           ok: false,
-          text: `[${stamp()}] Repo Analyzer (/api/scan) -> ${
+          text: `[${stamp()}] Workspace Analyzer (/api/scan) -> ${
             scanData?.error || `HTTP ${scanRes.status}`
           }`,
         });
+      }
+
+      const aiRes = await fetch("/api/ai/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: goal }),
+      });
+      if (aiRes.ok) {
+        const aiData = (await aiRes.json()) as {
+          aiPowered?: boolean;
+          answer?: string;
+          model?: string;
+        };
+        if (aiData.answer) {
+          nextLogs.push({
+            ok: true,
+            text: `[${stamp()}] ${aiData.aiPowered ? "Gemini Agent" : "Agent Synthesis"} (${aiData.model ?? "ai"}) -> ${aiData.answer}`,
+          });
+        }
       }
 
       const verRes = await fetch("/api/verify", {
