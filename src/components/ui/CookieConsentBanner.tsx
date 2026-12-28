@@ -4,6 +4,7 @@ import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ShieldCheck, X } from "@phosphor-icons/react";
 import { Analytics } from "@vercel/analytics/react";
+import { buttonClassName } from "@/components/ui/Primitives";
 
 const CONSENT_KEY = "nexora-cookie-consent";
 const CONSENT_EVENT = "nexora-cookie-consent-change";
@@ -91,14 +92,14 @@ export function CookieConsentBanner() {
             <button
               type="button"
               onClick={() => saveConsent("essential")}
-              className="inline-flex h-8 items-center rounded-md border border-line bg-canvas px-3 text-xs font-medium text-ink hover:bg-hover active:scale-[0.97] transition-[transform,background-color] duration-150 select-none touch-manipulation cursor-pointer"
+              className={buttonClassName("secondary", "sm")}
             >
               Essential Only
             </button>
             <button
               type="button"
               onClick={() => saveConsent("all")}
-              className="inline-flex h-8 items-center rounded-md bg-[var(--accent-primary)] px-3 text-xs font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] transition-[transform,background-color] duration-150 select-none touch-manipulation cursor-pointer"
+              className={buttonClassName("primary", "sm")}
             >
               Accept All
             </button>
