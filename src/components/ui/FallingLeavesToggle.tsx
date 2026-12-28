@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Leaf } from "@phosphor-icons/react";
 import { FallingLeaves } from "falling-leaves/react";
 
@@ -48,20 +49,23 @@ export function FallingLeavesToggle() {
         <span className="hidden sm:inline">Leaves</span>
       </button>
 
-      {enabled && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-20 overflow-hidden"
-        >
-          <FallingLeaves
-            fullScreen
-            count={22}
-            opacity={0.7}
-            wind={[-0.3, 0.6]}
-            shapes={["maple", "ginkgo", "oak", "birch"]}
-          />
-        </div>
-      )}
+      {enabled &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
+          >
+            <FallingLeaves
+              fullScreen
+              count={22}
+              opacity={0.7}
+              wind={[-0.3, 0.6]}
+              shapes={["maple", "ginkgo", "oak", "birch"]}
+            />
+          </div>,
+          document.body
+        )}
     </>
   );
 }

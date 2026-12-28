@@ -47,8 +47,8 @@ export function LandingShowcase() {
     <div className="min-h-dvh flex flex-col bg-canvas text-ink">
       {/* Clean single-row header */}
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Link href="/" aria-label="NEXORA Home">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8">
+          <Link href="/" aria-label="NEXORA Home" className="shrink-0">
             <NexoraLogo size={26} />
           </Link>
 
@@ -64,20 +64,22 @@ export function LandingShowcase() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <FallingLeavesToggle />
             <ThemeToggle compact />
             <Link
               href={user ? "/workspace/platform" : "/login"}
-              className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-3.5 text-sm font-medium text-ink hover:bg-hover transition-colors"
+              className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium text-ink hover:bg-hover transition-colors whitespace-nowrap"
             >
               {user ? `${user.name.split(" ")[0]} (${user.role})` : "Sign In"}
             </Link>
             <Link
               href="/workspace"
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-4 text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors"
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors whitespace-nowrap"
             >
-              <span>Open Workspace</span>
+              <span>
+                <span className="hidden sm:inline">Open </span>Workspace
+              </span>
             </Link>
           </div>
         </div>
