@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { FolderOpen } from "@phosphor-icons/react";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import {
   Button,
   Panel,
@@ -243,13 +244,16 @@ export function DeveloperWorkspace() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            Developer Intelligence
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Real codebase analyzer, API route handler discovery, SQL anti-pattern linting, and local developer utilities.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id="developer" size={22} boxSize="lg" className="mt-0.5" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+              Developer Intelligence
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Real codebase analyzer, API route handler discovery, SQL anti-pattern linting, and local developer utilities.
+            </p>
+          </div>
         </div>
         <StatusBadge
           tone={scanResult ? "verified" : "neutral"}

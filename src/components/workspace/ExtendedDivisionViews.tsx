@@ -5,7 +5,7 @@ import Link from "next/link";
 import { DownloadSimple, Sparkle, UploadSimple } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS, getDivisionById } from "@/lib/divisions";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import {
   Button,
   Panel,
@@ -223,10 +223,8 @@ export function ExtendedDivisionView({ divisionId }: { divisionId: string }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-md border border-line bg-surface text-[var(--accent-text)]">
-            <DivisionIcon id={division.id} size={22} />
-          </span>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id={division.id} size={22} boxSize="lg" className="mt-0.5" />
           <div>
             <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
               {division.name}

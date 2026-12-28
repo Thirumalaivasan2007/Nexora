@@ -18,7 +18,7 @@ import {
 import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS } from "@/lib/divisions";
 import { DIVISION_GUIDES } from "@/lib/division-guides";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge, DivisionIcon } from "@/components/ui/DivisionIcon";
 import {
   Button,
   buttonClassName,
@@ -627,36 +627,48 @@ export function AskNexoraHub() {
         );
       })()}
 
-      {/* Live Workspace Telemetry Counters */}
+      {/* Live Chromatic Bento Telemetry Strip */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 text-xs">
-        <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Indexed Docs</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-            {counts.docs}
+        <div className="rounded-2xl liquid-glass-interactive p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-ink-muted font-medium">Indexed Docs</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
+              {counts.docs}
+            </div>
           </div>
+          <DivisionBadge id="context" size={20} boxSize="md" />
         </div>
-        <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Verified Claims</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-            {counts.claims}
+        <div className="rounded-2xl liquid-glass-interactive p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-ink-muted font-medium">Verified Claims</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
+              {counts.claims}
+            </div>
           </div>
+          <DivisionBadge id="verify" size={20} boxSize="md" />
         </div>
-        <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Workflows &amp; Datasets</div>
-          <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink">
-            {counts.workflows + counts.datasets}
+        <div className="rounded-2xl liquid-glass-interactive p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-ink-muted font-medium">Workflows &amp; Datasets</div>
+            <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
+              {counts.workflows + counts.datasets}
+            </div>
           </div>
+          <DivisionBadge id="workflows" size={20} boxSize="md" />
         </div>
-        <div className="rounded-md border border-line bg-surface p-3.5">
-          <div className="text-ink-muted">Workspace Status</div>
-          <div className="mt-1 font-mono text-sm font-semibold text-ink">
-            {counts.dbConnected ? "Active & Cloud Synced" : "Active Workspace"}
+        <div className="rounded-2xl liquid-glass-interactive p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-ink-muted font-medium">Workspace Status</div>
+            <div className="mt-1 font-mono text-sm font-semibold text-ink">
+              {counts.dbConnected ? "Active & Cloud Synced" : "Active Workspace"}
+            </div>
           </div>
+          <DivisionBadge id="platform" size={20} boxSize="md" />
         </div>
       </div>
 
       {/* Real Ask NEXORA Cross-Division Orchestration */}
-      <Panel>
+      <Panel className="liquid-glass-elevated">
         <PanelHeader
           title="Ask NEXORA — Live Cross-Division Runner"
           description="Runs real backend checks across ContextOS, Workspace Analyzer, VeriFlow Evidence Check, and Workspace Activity."
@@ -683,19 +695,19 @@ export function AskNexoraHub() {
               value={askPrompt}
               onChange={(e) => setAskPrompt(e.target.value)}
               placeholder="Enter a technical claim, module name, or audit prompt to run live checks..."
-              className="h-10 flex-1 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
+              className="glass-input h-11 flex-1 rounded-xl px-4 text-base sm:text-sm text-ink placeholder:text-ink-muted"
             />
             <select
               aria-label="Gemini Model Router Tier"
               value={aiTier}
               onChange={(e) => setAiTier(e.target.value as "fast" | "balanced" | "pro")}
-              className="h-10 rounded-md border border-line bg-canvas px-2.5 text-xs text-ink"
+              className="glass-input h-11 rounded-xl px-3 text-xs font-medium text-ink"
             >
               <option value="fast">Fast (Flash Lite)</option>
               <option value="balanced">Balanced (3.5 Flash)</option>
               <option value="pro">Reasoning (3.1 Pro)</option>
             </select>
-            <Button type="submit" variant="primary" size="md" loading={running}>
+            <Button type="submit" variant="primary" size="lg" loading={running}>
               <Play size={14} weight="fill" aria-hidden="true" />
               <span>Run Live Trace</span>
             </Button>
@@ -715,7 +727,7 @@ export function AskNexoraHub() {
                 key={sample}
                 type="button"
                 onClick={() => setAskPrompt(sample)}
-                className="rounded border border-line bg-subtle px-2.5 py-1 text-[11px] text-ink-secondary hover:border-[var(--accent-primary)] hover:text-ink transition-colors cursor-pointer"
+                className="btn-scale-lift btn-fill-center rounded-full border border-line bg-surface/75 backdrop-blur-sm px-3 py-1 text-[11px] font-medium text-ink-secondary hover:border-[var(--accent-primary)] hover:text-ink cursor-pointer"
               >
                 {sample}
               </button>
@@ -761,25 +773,17 @@ export function AskNexoraHub() {
                       key={step.id}
                       type="button"
                       onClick={() => setActiveStepIdx(idx)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
                         selected
-                          ? "border-[var(--accent-primary)] bg-brand-soft"
-                          : "border-line-subtle bg-canvas hover:bg-hover"
+                          ? "border-[var(--accent-primary)]/60 bg-brand-soft shadow-[var(--shadow-sm)]"
+                          : "border-line-subtle bg-canvas/55 hover:bg-hover/70"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="font-mono text-[11px] text-ink-muted tabular-nums w-4">
                           {idx + 1}.
                         </span>
-                        <DivisionIcon
-                          id={step.divisionId}
-                          size={17}
-                          className={
-                            selected
-                              ? "text-[var(--accent-text)] shrink-0"
-                              : "text-ink-secondary shrink-0"
-                          }
-                        />
+                        <DivisionBadge id={step.divisionId} size={15} boxSize="sm" />
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-ink">
                             {step.divisionLabel}
@@ -890,31 +894,33 @@ export function AskNexoraHub() {
           </span>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-5">
           {coreDivisions.map((div) => (
             <Link
               key={div.id}
               href={div.href}
-              className="group rounded-lg border border-line bg-surface p-4 hover:border-line-strong hover:bg-subtle/60 transition-colors"
+              className="group rounded-2xl liquid-glass-interactive p-4 flex flex-col justify-between"
             >
-              <div className="flex items-center justify-between">
-                <DivisionIcon
-                  id={div.id}
-                  size={20}
-                  className="text-[var(--accent-text)]"
-                />
-                <ArrowRight
-                  size={14}
-                  className="text-ink-muted group-hover:text-ink transition-colors"
-                  aria-hidden="true"
-                />
+              <div>
+                <div className="flex items-center justify-between">
+                  <DivisionBadge id={div.id} size={20} boxSize="md" />
+                  <ArrowRight
+                    size={15}
+                    className="text-ink-muted group-hover:text-ink group-hover:translate-x-0.5 transition-all"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="mt-3 text-sm font-semibold text-ink">
+                  {div.shortName}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted line-clamp-2">
+                  {div.summary}
+                </p>
               </div>
-              <div className="mt-3 text-sm font-semibold text-ink">
-                {div.shortName}
+              <div className="mt-3 pt-2.5 border-t border-line-subtle/60 flex items-center justify-between text-[11px] text-ink-muted">
+                <span>{div.accentTag}</span>
+                <span className="font-mono">{div.capabilities.length} tools</span>
               </div>
-              <p className="mt-1 text-xs text-ink-muted line-clamp-2">
-                {div.summary}
-              </p>
             </Link>
           ))}
         </div>
@@ -942,7 +948,7 @@ export function AskNexoraHub() {
                   }}
                   placeholder="Filter real records..."
                   aria-label="Filter workspace signals"
-                  className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-7 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="glass-input h-8 w-44 rounded-lg pl-8 pr-7 text-xs text-ink"
                 />
                 {searchTerm && (
                   <button
@@ -959,7 +965,7 @@ export function AskNexoraHub() {
                 aria-label="Filter by status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="h-8 rounded-md border border-line bg-canvas px-2.5 py-1 text-xs leading-tight text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                className="glass-input h-8 rounded-lg px-2.5 py-1 text-xs leading-tight text-ink"
               >
                 <option value="All">All statuses</option>
                 <option value="Verified">Verified</option>
@@ -1049,24 +1055,20 @@ export function AskNexoraHub() {
               <Link
                 key={div.id}
                 href={div.href}
-                className="flex items-start justify-between gap-3 p-4 hover:bg-hover/70 border-b sm:border-r border-line-subtle transition-colors"
+                className="group flex items-start justify-between gap-3 p-4 hover:bg-hover/65 border-b sm:border-r border-line-subtle transition-all"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <DivisionIcon
-                      id={div.id}
-                      size={16}
-                      className="text-ink-secondary shrink-0"
-                    />
-                    <span className="truncate text-sm font-medium text-ink">
+                  <div className="flex items-center gap-2.5">
+                    <DivisionBadge id={div.id} size={15} boxSize="sm" />
+                    <span className="truncate text-sm font-semibold text-ink">
                       {div.shortName}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-ink-muted line-clamp-2">
+                  <p className="mt-2 text-xs text-ink-muted line-clamp-2">
                     {DIVISION_GUIDES[div.id]?.purpose ?? `${div.accentTag} · ${div.capabilities.length} modules`}
                   </p>
                 </div>
-                <span className="font-mono text-[10px] text-ink-muted shrink-0">
+                <span className="rounded-full bg-subtle/80 px-2 py-0.5 font-mono text-[10px] text-ink-muted shrink-0">
                   {enabled ? "Active" : "Standby"}
                 </span>
               </Link>

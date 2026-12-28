@@ -38,7 +38,7 @@ export function DivisionGuideBanner({
 
   if (!expanded) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-4 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl liquid-glass px-4 py-2 text-xs">
         <div className="flex items-center gap-2 text-ink-secondary min-w-0">
           <Info size={15} className="text-[var(--accent-text)] shrink-0" aria-hidden="true" />
           <span className="truncate font-medium text-ink">{guide.headline}</span>
@@ -68,9 +68,9 @@ export function DivisionGuideBanner({
   return (
     <section
       aria-label="Interactive module user guide"
-      className="rounded-lg border border-line bg-surface shadow-[var(--shadow-sm)] overflow-hidden"
+      className="rounded-2xl liquid-glass overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-subtle px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-subtle/45 px-4 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <BookOpen size={15} className="text-[var(--accent-text)] shrink-0" aria-hidden="true" />
           <span className="text-xs font-semibold text-ink truncate">
@@ -106,10 +106,10 @@ export function DivisionGuideBanner({
           {guide.steps.map((s, idx) => (
             <div
               key={s.title}
-              className="rounded-md border border-line-subtle bg-canvas px-3 py-2.5 space-y-1"
+              className="rounded-xl border border-line-subtle bg-canvas/65 backdrop-blur-sm px-3.5 py-2.5 space-y-1"
             >
               <div className="flex items-center gap-2 font-semibold text-ink">
-                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] font-mono text-[11px] font-bold text-[var(--accent-text)]">
+                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[image:var(--accent-gradient)] font-mono text-[11px] font-bold text-white">
                   {idx + 1}
                 </span>
                 <span>{s.title}</span>
@@ -133,7 +133,7 @@ export function DivisionGuideBanner({
                   onSelectExample(ex);
                   setPickedLabel(ex.label);
                 }}
-                className="rounded border border-line bg-subtle px-2.5 py-1 text-[11px] font-medium text-ink hover:border-[var(--accent-primary)] hover:bg-hover transition-colors cursor-pointer"
+                className="btn-scale-lift btn-fill-center rounded-lg border border-line bg-surface/80 px-2.5 py-1 text-[11px] font-medium text-ink hover:border-[var(--accent-primary)] active:scale-[0.97] transition-all cursor-pointer"
               >
                 Try: {ex.label}
               </button>

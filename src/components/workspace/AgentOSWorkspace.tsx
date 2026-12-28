@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { CheckCircle, Eye, Microphone, Play, Plus, Sparkle, Trash } from "@phosphor-icons/react";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import {
   Button,
   Panel,
@@ -192,13 +193,16 @@ export function AgentOSWorkspace() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            AgentOS — Multi-Agent Orchestration &amp; Multimodal Studio
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Build persistent Gemini agents, install marketplace blueprints, coordinate multi-agent runs, and process Vision &amp; Voice inputs.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id="agents" size={22} boxSize="lg" className="mt-0.5" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+              AgentOS — Multi-Agent Orchestration &amp; Multimodal Studio
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Build persistent Gemini agents, install marketplace blueprints, coordinate multi-agent runs, and process Vision &amp; Voice inputs.
+            </p>
+          </div>
         </div>
         <StatusBadge tone="info" label={`${agents.length} workspace agents`} />
       </div>
@@ -243,7 +247,7 @@ export function AgentOSWorkspace() {
                   value={missionPrompt}
                   onChange={(e) => setMissionPrompt(e.target.value)}
                   placeholder="e.g. Audit our latest architecture specs for security gaps and recommend deployment steps..."
-                  className="h-10 w-full rounded-md border border-line bg-canvas px-3.5 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                 />
               </div>
               <Button type="submit" variant="primary" size="md" loading={dispatching}>

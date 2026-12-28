@@ -2,13 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   CheckCircle,
   Clock,
-  EnvelopeOpen,
+  Key,
   LockKey,
   ShieldCheck,
 } from "@phosphor-icons/react";
-import { Button, StatusBadge } from "@/components/ui/Primitives";
+import { Button } from "@/components/ui/Primitives";
 
 interface OtpCodeStageProps {
   email: string;
@@ -24,6 +25,7 @@ interface OtpCodeStageProps {
   infoMsg: string | null;
   hasError?: boolean;
   verifiedSuccess?: boolean;
+  continueHref?: string;
   shakeTick?: number;
   stageLabel?: string;
 }
@@ -42,8 +44,9 @@ export function OtpCodeStage({
   infoMsg,
   hasError = false,
   verifiedSuccess = false,
+  continueHref = "/workspace",
   shakeTick = 0,
-  stageLabel = "6-Digit Verification Code",
+  stageLabel = "Verify Security Code",
 }: OtpCodeStageProps) {
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -74,14 +77,14 @@ export function OtpCodeStage({
     gridRef.current.animate(
       [
         { transform: "translateX(0)" },
-        { transform: "translateX(-7px)" },
-        { transform: "translateX(7px)" },
+        { transform: "translateX(-8px)" },
+        { transform: "translateX(8px)" },
         { transform: "translateX(-5px)" },
         { transform: "translateX(5px)" },
         { transform: "translateX(-2px)" },
         { transform: "translateX(0)" },
       ],
-      { duration: 360, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+      { duration: 360, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
     );
   }, [shakeTick]);
 
@@ -168,302 +171,250 @@ export function OtpCodeStage({
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
-  const radialCircumference = 2 * Math.PI * 16;
-  const radialOffset = radialCircumference * (1 - secondsLeft / 600);
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 otp-stage-enter">
-      {/* Architectural Glassmorphic Telemetry Header */}
-      <div className="relative overflow-hidden rounded-lg border border-line-strong bg-surface/85 backdrop-blur-md p-3.5 space-y-3 shadow-[var(--shadow-md)]">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-[var(--accent-text)]">
-              <EnvelopeOpen size={16} weight="duotone" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium text-ink-muted">
-                Verification dispatched to
-              </div>
-              <div className="truncate font-mono text-xs font-semibold text-ink">
-                {email}
-              </div>
-            </div>
-          </div>
-
-          <StatusBadge
-            tone={isComplete ? "verified" : hasError ? "danger" : "info"}
-            label={
-              isComplete
-                ? "6/6 Locked"
-                : hasError
-                ? "Check Code"
-                : `${filledCount}/6 Digits`
-            }
-            className="shrink-0 whitespace-nowrap"
-          />
+    <form onSubmit={onSubmit} className="space-y-5 otp-stage-enter">
+      {/* Reel 2 Glassy Key Emblem & Dispatch Header */}
+      <div className="flex flex-col items-center text-center space-y-2.5 pt-1">
+        <div
+          className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border backdrop-blur-xl transition-all duration-300 ${
+            verifiedSuccess
+              ? "border-[var(--status-verified)]/60 bg-[var(--status-verified-soft)] text-[var(--status-verified)] shadow-[0_0_28px_rgba(16,185,129,0.34)]"
+              : hasError
+              ? "border-[var(--status-danger)]/60 bg-[var(--status-danger-soft)] text-[var(--status-danger)] shadow-[0_0_24px_rgba(244,63,94,0.28)]"
+              : "border-[color-mix(in_srgb,var(--accent-primary)_45%,var(--glass-border))] bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-[0_0_26px_rgba(59,130,246,0.28)]"
+          }`}
+        >
+          {verifiedSuccess ? (
+            <CheckCircle size={28} weight="fill" aria-hidden="true" />
+          ) : (
+            <Key size={26} weight="duotone" aria-hidden="true" />
+          )}
         </div>
 
-        {/* Live Signal Bridge SVG + Countdown Ring */}
-        <div className="flex items-center justify-between gap-3 rounded-md border border-line-subtle bg-canvas px-3 py-2">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span
-              className={`inline-block h-2 w-2 shrink-0 rounded-full transition-colors ${
-                isComplete
-                  ? "bg-[var(--status-verified)]"
-                  : "bg-[var(--accent-primary)]"
-              }`}
-            />
-            <svg
-              viewBox="0 0 120 12"
-              preserveAspectRatio="none"
-              className="h-3 w-full min-w-[40px] flex-1 overflow-visible"
-              aria-hidden="true"
-            >
-              <line
-                x1="0"
-                y1="6"
-                x2="120"
-                y2="6"
-                stroke="var(--border-default)"
-                strokeWidth="1.5"
-              />
-              <line
-                x1="0"
-                y1="6"
-                x2="120"
-                y2="6"
-                stroke={
-                  isComplete ? "var(--status-verified)" : "var(--accent-primary)"
-                }
-                strokeWidth="2"
-                strokeLinecap="round"
-                className={isComplete ? "" : "otp-beam-flow"}
-              />
-            </svg>
-            {isComplete ? (
-              <CheckCircle
-                size={16}
-                weight="fill"
-                className="text-[var(--status-verified)] shrink-0 otp-digit-pop"
-                aria-hidden="true"
-              />
-            ) : (
-              <ShieldCheck
-                size={16}
-                weight="duotone"
-                className="text-[var(--accent-text)] shrink-0"
-                aria-hidden="true"
-              />
-            )}
-          </div>
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">
+            {verifiedSuccess ? "Verified Successfully" : stageLabel}
+          </h2>
+          <p className="text-xs text-ink-secondary leading-relaxed">
+            {verifiedSuccess
+              ? "Identity verified cleanly. Opening your workspace..."
+              : "Enter the 6-digit security code dispatched to"}
+          </p>
+        </div>
 
-          {/* Radial Expiry Timer */}
-          <div className="flex items-center gap-1.5 pl-2 border-l border-line-subtle shrink-0">
-            <svg viewBox="0 0 38 38" className="h-6 w-6 -rotate-90" aria-hidden="true">
-              <circle
-                cx="19"
-                cy="19"
-                r="16"
-                fill="none"
-                stroke="var(--border-subtle)"
-                strokeWidth="3"
-              />
-              <circle
-                cx="19"
-                cy="19"
-                r="16"
-                fill="none"
-                stroke={
-                  secondsLeft < 60
-                    ? "var(--status-danger)"
-                    : isComplete
-                    ? "var(--status-verified)"
-                    : "var(--accent-primary)"
-                }
-                strokeWidth="3"
-                strokeDasharray={radialCircumference}
-                strokeDashoffset={radialOffset}
-                strokeLinecap="round"
-                className="transition-[stroke-dashoffset] duration-700 ease-linear"
-              />
-            </svg>
-            <div className="font-mono text-[11px] font-medium text-ink-secondary tabular-nums flex items-center gap-1">
-              <Clock size={11} aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full liquid-glass px-3 py-1 font-mono text-xs font-medium text-ink">
+            <ShieldCheck size={13} className="text-[var(--status-verified)] shrink-0" aria-hidden="true" />
+            <span className="truncate max-w-[230px]">{email}</span>
+          </span>
+          {!verifiedSuccess && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums backdrop-blur-sm ${
+                secondsLeft < 60
+                  ? "border-[var(--status-danger)]/45 bg-[var(--status-danger-soft)] text-[var(--status-danger)]"
+                  : "border-line bg-subtle/80 text-ink-secondary"
+              }`}
+            >
+              <Clock size={12} aria-hidden="true" />
               <span>
                 {mins}:{secs}
               </span>
-            </div>
-          </div>
+            </span>
+          )}
         </div>
       </div>
 
       {/* Preview Code or Confirmation Notice */}
-      {previewCode ? (
-        <div className="rounded-md border border-[color-mix(in_srgb,var(--status-warning)_35%,transparent)] bg-[var(--status-warning-soft)] p-3 text-xs text-ink flex flex-wrap items-center justify-between gap-2">
+      {!verifiedSuccess && previewCode && (
+        <div className="rounded-xl border border-[color-mix(in_srgb,var(--status-warning)_38%,transparent)] bg-[var(--status-warning-soft)] p-3 text-xs text-ink flex flex-wrap items-center justify-between gap-2 backdrop-blur-md">
           <span>
-            Preview verification code for <strong>{email}</strong>
+            Preview code for <strong>{email}</strong>
           </span>
           <button
             type="button"
             onClick={() => setDigitAt(0, previewCode)}
-            className="rounded border border-line bg-canvas px-2 py-1 font-mono font-bold tracking-widest text-ink hover:bg-hover transition-colors cursor-pointer"
+            className="btn-scale-lift rounded-lg border border-line bg-surface px-2.5 py-1 font-mono font-bold tracking-widest text-ink hover:bg-hover cursor-pointer"
             title="Click to auto-fill OTP"
           >
             {previewCode}
           </button>
         </div>
-      ) : (
-        <div className="rounded-md border border-[color-mix(in_srgb,var(--status-verified)_35%,transparent)] bg-[var(--status-verified-soft)] px-3 py-2.5 text-xs text-ink">
-          {infoMsg ||
-            `6-digit code sent to ${email}. Paste or type the digits below.`}
+      )}
+
+      {!verifiedSuccess && !previewCode && infoMsg && (
+        <div className="rounded-xl border border-[color-mix(in_srgb,var(--status-info)_35%,transparent)] bg-[var(--status-info-soft)] px-3.5 py-2.5 text-center text-xs text-ink backdrop-blur-md">
+          {infoMsg}
         </div>
       )}
 
-      {/* 6 Optical Digit Slots */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <label
-            htmlFor="otp-slot-0"
-            className="block text-xs font-medium text-ink"
-          >
-            {stageLabel}
-          </label>
-          <span className="text-[11px] text-ink-muted">
-            Paste 6 digits anywhere
-          </span>
-        </div>
-
-        <div
-          ref={gridRef}
-          className="grid grid-cols-6 gap-2 sm:gap-2.5"
-          role="group"
-          aria-label="6-digit verification code"
-        >
-          {digits.map((digit, idx) => {
-            const isFocused = focusedIndex === idx;
-            return (
-              <div
-                key={idx}
-                style={{ animationDelay: `${idx * 20}ms` }}
-                className={`otp-tile-enter relative h-12 sm:h-13 rounded-md border backdrop-blur-sm transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
-                  hasError
-                    ? "border-[var(--status-danger)] bg-[var(--status-danger-soft)]"
-                    : isFocused
-                    ? "border-[var(--accent-primary)] bg-surface/95 ring-2 ring-[color-mix(in_srgb,var(--accent-primary)_26%,transparent)] -translate-y-0.5 shadow-[var(--shadow-md)]"
-                    : digit
-                    ? "border-[color-mix(in_srgb,var(--status-verified)_65%,transparent)] bg-surface/90"
-                    : "border-line bg-canvas/90 hover:border-line-strong"
-                }`}
-              >
-                <input
-                  ref={(el) => {
-                    inputRefs.current[idx] = el;
-                  }}
-                  id={`otp-slot-${idx}`}
-                  type="text"
-                  inputMode="numeric"
-                  spellCheck={false}
-                  autoComplete={idx === 0 ? "one-time-code" : "off"}
-                  maxLength={6}
-                  autoFocus={idx === 0}
-                  aria-label={`Verification digit ${idx + 1} of 6`}
-                  value={digit}
-                  onFocus={() => setFocusedIndex(idx)}
-                  onChange={(e) => setDigitAt(idx, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(idx, e)}
-                  onPaste={(e) => handlePaste(idx, e)}
-                  className="absolute inset-0 h-full w-full bg-transparent text-center font-mono text-base sm:text-lg font-semibold text-transparent caret-transparent focus:outline-none"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none flex h-full w-full items-center justify-center font-mono text-lg font-semibold text-ink tabular-nums"
-                >
-                  {digit ? (
-                    <span
-                      key={`${idx}-${digit}`}
-                      className="otp-digit-pop inline-block"
-                    >
-                      {digit}
-                    </span>
-                  ) : isFocused ? (
-                    <span className="otp-caret-blink h-5 w-0.5 rounded-full bg-[var(--accent-primary)]" />
-                  ) : (
-                    <span className="h-1.5 w-1.5 rounded-full bg-line-strong" />
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Completion progress track */}
-        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-subtle">
-          <div
-            className={`h-full transition-all duration-200 ease-out ${
-              hasError
-                ? "bg-[var(--status-danger)]"
-                : isComplete
-                ? "bg-[var(--status-verified)]"
-                : "bg-[var(--accent-primary)]"
-            }`}
-            style={{ width: `${(filledCount / 6) * 100}%` }}
-          />
-        </div>
-      </div>
-
+      {/* Reel 2 Animated Collapse into Double Emerald Ripple Shield OR 6 Glass Digit Slots */}
       {verifiedSuccess ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-[var(--status-verified)]/45 bg-[var(--status-verified-soft)] py-7 px-4 text-center space-y-3 otp-stage-enter">
-          <div className="relative flex h-14 w-14 items-center justify-center">
-            <span
-              aria-hidden="true"
-              className="verified-ring-pulse absolute inset-0 rounded-full border-2 border-[var(--status-verified)]"
-            />
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--status-verified)] bg-canvas text-[var(--status-verified)] shadow-[var(--shadow-md)]">
-              <CheckCircle size={28} weight="fill" aria-hidden="true" />
+        <div className="space-y-4 otp-stage-enter">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--status-verified)]/45 bg-[var(--status-verified-soft)] py-7 px-4 text-center space-y-3 backdrop-blur-xl shadow-[0_0_32px_rgba(16,185,129,0.2)]">
+            <div className="relative flex h-16 w-16 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="verified-ring-pulse absolute inset-0 rounded-full border-2 border-[var(--status-verified)]"
+              />
+              <span
+                aria-hidden="true"
+                className="verified-ring-pulse-delayed absolute inset-0 rounded-full border border-[var(--status-verified)]/80"
+              />
+              <div className="flex h-13 w-13 items-center justify-center rounded-full border border-[var(--status-verified)] bg-surface text-[var(--status-verified)] shadow-[var(--shadow-md)]">
+                <CheckCircle size={30} weight="fill" aria-hidden="true" />
+              </div>
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-[var(--status-verified)]">
+                Verified &amp; Secured
+              </div>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                Redirecting you to your workspace now...
+              </p>
             </div>
           </div>
-          <div>
-            <div className="text-sm font-semibold text-[var(--status-verified)]">
-              Verified &amp; Secured
-            </div>
-            <p className="text-xs text-ink-secondary mt-0.5">
-              Identity confirmed cleanly. Launching workspace...
-            </p>
-          </div>
+
+          <a
+            href={continueHref}
+            className="btn-ripple inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--status-verified)] px-5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(5,150,105,0.34)] hover:brightness-110 transition-all"
+          >
+            <span>Verified &amp; Secured — Enter Workspace</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
         </div>
       ) : (
         <>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="otp-slot-0"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                {filledCount}/6 digits entered
+              </label>
+              <span className="text-[11px] text-ink-muted">
+                Paste code anytime
+              </span>
+            </div>
+
+            <div
+              ref={gridRef}
+              className="grid grid-cols-6 gap-2 sm:gap-2.5"
+              role="group"
+              aria-label="6-digit verification code"
+            >
+              {digits.map((digit, idx) => {
+                const isFocused = focusedIndex === idx;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      animationDelay: `${idx * (submitting ? 70 : 25)}ms`,
+                    }}
+                    className={`${
+                      submitting ? "otp-tile-verifying" : "otp-tile-enter"
+                    } relative h-13 sm:h-14 rounded-xl border backdrop-blur-xl transition-[transform,border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] ${
+                      hasError
+                        ? "border-[var(--status-danger)] bg-[var(--status-danger-soft)] shadow-[0_0_16px_rgba(244,63,94,0.25)]"
+                        : isFocused
+                        ? "-translate-y-1 scale-[1.04] border-[var(--accent-primary)] bg-surface/95 shadow-[inset_0_1px_0_var(--glass-highlight),0_0_20px_rgba(59,130,246,0.34)]"
+                        : digit
+                        ? "border-[color-mix(in_srgb,var(--status-verified)_65%,transparent)] bg-surface/88 shadow-[inset_0_1px_0_var(--glass-highlight),0_4px_12px_rgba(16,185,129,0.16)]"
+                        : "border-[var(--glass-border)] bg-canvas/70 hover:border-line-strong shadow-[inset_0_1px_0_var(--glass-highlight)]"
+                    }`}
+                  >
+                    <input
+                      ref={(el) => {
+                        inputRefs.current[idx] = el;
+                      }}
+                      id={`otp-slot-${idx}`}
+                      type="text"
+                      inputMode="numeric"
+                      spellCheck={false}
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
+                      maxLength={6}
+                      autoFocus={idx === 0}
+                      aria-label={`Verification digit ${idx + 1} of 6`}
+                      value={digit}
+                      onFocus={() => setFocusedIndex(idx)}
+                      onChange={(e) => setDigitAt(idx, e.target.value)}
+                      onKeyDown={(e) => handleKeyDown(idx, e)}
+                      onPaste={(e) => handlePaste(idx, e)}
+                      className="absolute inset-0 h-full w-full bg-transparent text-center font-mono text-base sm:text-xl font-bold text-transparent caret-transparent focus:outline-none"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none flex h-full w-full items-center justify-center font-mono text-xl font-bold text-ink tabular-nums"
+                    >
+                      {digit ? (
+                        <span
+                          key={`${idx}-${digit}`}
+                          className="otp-digit-pop inline-block"
+                        >
+                          {digit}
+                        </span>
+                      ) : isFocused ? (
+                        <span className="otp-caret-blink h-6 w-0.5 rounded-full bg-[var(--accent-primary)] shadow-[0_0_10px_var(--accent-primary)]" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-line-strong" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Frosted completion track */}
+            <div className="h-1 w-full overflow-hidden rounded-full bg-subtle/80">
+              <div
+                className={`h-full transition-all duration-200 ease-out rounded-full ${
+                  hasError
+                    ? "bg-[var(--status-danger)]"
+                    : isComplete
+                    ? "bg-[var(--status-verified)]"
+                    : "bg-[image:var(--accent-gradient)]"
+                }`}
+                style={{ width: `${(filledCount / 6) * 100}%` }}
+              />
+            </div>
+          </div>
+
           <Button
             type="submit"
             variant="primary"
             size="lg"
             loading={submitting}
             disabled={value.length !== 6}
-            className="w-full btn-ripple"
+            className={`w-full ${isComplete && !submitting ? "btn-border-spin" : ""}`}
           >
-            <LockKey size={15} aria-hidden="true" />
+            <LockKey size={16} aria-hidden="true" />
             <span>{submitting ? "Verifying Code…" : submitLabel}</span>
+            {!submitting && <ArrowRight size={16} aria-hidden="true" />}
           </Button>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+            <button
+              type="button"
+              onClick={onEditAction}
+              className="text-ink-muted hover:text-ink transition-colors cursor-pointer"
+            >
+              {editLabel}
+            </button>
+            <div className="text-ink-muted">
+              Didn&apos;t receive the code?{" "}
+              <button
+                type="button"
+                disabled={submitting || resendCooldown > 0}
+                onClick={handleResendClick}
+                className="font-semibold text-[var(--accent-text)] hover:underline cursor-pointer disabled:opacity-55 disabled:no-underline"
+              >
+                {resendCooldown > 0 ? `Resend in 00:${String(resendCooldown).padStart(2, "0")}` : "Resend OTP"}
+              </button>
+            </div>
+          </div>
         </>
       )}
-
-      <div className="flex items-center justify-between text-xs pt-0.5">
-        <button
-          type="button"
-          onClick={onEditAction}
-          className="text-ink-muted hover:text-ink cursor-pointer"
-        >
-          {editLabel}
-        </button>
-        <button
-          type="button"
-          disabled={submitting || resendCooldown > 0}
-          onClick={handleResendClick}
-          className="font-medium text-[var(--accent-text)] hover:underline cursor-pointer disabled:opacity-50 disabled:no-underline"
-        >
-          {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend OTP"}
-        </button>
-      </div>
     </form>
   );
 }

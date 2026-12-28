@@ -7,6 +7,7 @@ import {
   Play,
   Sparkle,
 } from "@phosphor-icons/react";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { WorkflowNodeItem, WorkflowPreset } from "@/lib/nexora-data";
 import {
   Button,
@@ -279,13 +280,16 @@ export function FlowPilotWorkspace() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            FlowPilot — Workflow &amp; Automation
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Natural-language workflow creation, visual node execution, and persistent execution logs for your workspace.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id="workflows" size={22} boxSize="lg" className="mt-0.5" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+              FlowPilot — Workflow &amp; Automation
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Natural-language workflow creation, visual node execution, and persistent execution logs for your workspace.
+            </p>
+          </div>
         </div>
 
         {activeWorkflow && (

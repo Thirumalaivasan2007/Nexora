@@ -2,38 +2,32 @@
 
 ## Design Direction
 
-**Architectural Precision & Technical Instrument Grid** — built for serious, sustained enterprise intelligence work rather than decorative AI landing-page styling.
+**Luminous Liquid Glass & Chromatic Bento** — inspired by Apple Liquid Glass refractive depth paired with Raycast/Linear command clarity and division-wide chromatic organization across all 13 enterprise intelligence engines.
 
-- **Light Mode (Default — Daylight Engineering Room)**: Warm architectural paper ground (`#F7F7F5`), muted rail (`#EFEFEA`), crisp elevated panels (`#FFFFFF`), high-contrast ink (`#111315`), and 1px hairline rules (`#DCDCD4`).
-- **Dark Mode (Control Room)**: Deep obsidian graphite (`#0D0F12`), rail (`#12151A`), elevated surface (`#161A20`), primary ink (`#F2F4F7`), and hairline borders (`#272D37`).
-- **Committed Functional Accent**: Blueprint Cobalt (`#1D4ED8` light / `#2563EB` fill & `#60A5FA` text dark) reserved strictly for primary actions, active selections, and trace paths.
+- **Light Mode (Frosted Daylight Pearl):** Luminous pearl canvas (`#F3F6FC`), subtle indigo/cyan/emerald atmospheric aurora wash, frosted translucent white panels (`rgba(255, 255, 255, 0.80)` with `backdrop-filter: blur(20px) saturate(165%)`), top specular rim highlights, and high-contrast slate ink (`#0F172A`).
+- **Dark Mode (Obsidian Liquid Glass):** Deep space obsidian canvas (`#080B12`), soft indigo/cyan/violet atmospheric mesh orbs, deep translucent smoked-glass surfaces (`rgba(17, 23, 38, 0.72)` with `backdrop-filter: blur(22px) saturate(175%)`), crisp hairline specular edges, and crisp off-white typography (`#F8FAFC`).
+- **Chromatic Multi-Division System:** Each of the 13 divisions carries an intentional semantic hue (Cobalt, Cyan, Emerald, Violet, Amber, Indigo, Rose, Teal, Fuchsia, Coral) across frosted icon badges, active selection pills, and trace nodes while keeping primary body copy strictly high contrast (`>= 4.5:1`).
 
 ## Semantic Color Tokens (`src/app/globals.css`)
 
 | Role | Light Value | Dark Value | Usage |
 | --- | --- | --- | --- |
-| `--bg-canvas` | `#F7F7F5` | `#0D0F12` | Application canvas |
-| `--bg-rail` | `#EFEFEA` | `#12151A` | Collapsible sidebar & closing bands |
-| `--bg-surface` | `#FFFFFF` | `#161A20` | Primary panels, tables, header |
-| `--bg-subtle` | `#F1F1EC` | `#1C2129` | Nested code/excerpt blocks, controls |
-| `--text-primary` | `#111315` | `#F2F4F7` | Headings, body, active nav |
-| `--text-secondary` | `#3F454D` | `#BCC3CE` | Supporting copy, secondary metadata |
-| `--text-muted` | `#585E67` | `#939CA8` | Timestamps, secondary labels |
-| `--border-default` | `#DCDCD4` | `#272D37` | Panel & input borders |
-| `--accent-primary` | `#1D4ED8` | `#2563EB` | Primary buttons, focus indicators |
-| `--status-verified` | `#0F766E` | `#34D399` | Verified evidence & passing checks |
-| `--status-warning` | `#B45309` | `#FBBF24` | Drift detected & missing requirements |
-| `--status-danger` | `#BE123C` | `#FB7185` | Blocked gates & hallucination risks |
-| `--status-info` | `#0369A1` | `#38BDF8` | Delegated agent & trace states |
+| `--bg-canvas` | `#F3F6FC` | `#080B12` | Application backdrop beneath atmospheric mesh |
+| `--bg-rail` | `#EBF0FA` | `#0E1320` | Collapsible frosted sidebar rail |
+| `--bg-surface` | `#FFFFFF` | `#121928` | Base opaque/mix surface for frosted panels |
+| `--bg-subtle` | `#EEF3FC` | `#182133` | Nested controls & segmented pill tracks |
+| `--text-primary` | `#0F172A` | `#F8FAFC` | Headings, body, active labels |
+| `--text-secondary` | `#334155` | `#CBD5E1` | Supporting copy, descriptions |
+| `--text-muted` | `#475569` | `#94A3B8` | Timestamps, secondary metadata |
+| `--border-default` | `#D7E0F0` | `#243047` | Panel & input boundaries |
+| `--accent-primary` | `#2563EB` | `#3B82F6` | Primary liquid gradient CTA & focus indicator |
+| `--status-verified` | `#059669` | `#34D399` | Verified evidence & emerald checks |
+| `--status-warning` | `#B45309` | `#FBBF24` | Attention & drift warnings |
+| `--status-danger` | `#BE123C` | `#FB7185` | Blocked gates & security alerts |
+| `--status-info` | `#0284C7` | `#38BDF8` | Delegated agent & trace states |
 
-## Typography
+## Typography & Layout Architecture
 
-- **Primary Sans (`--font-sans`)**: `Schibsted Grotesk` (self-hosted variable `.woff2` via `next/font/local`) for display headings, navigation, body copy, and dense enterprise tables.
-- **Technical Mono (`--font-mono`)**: `JetBrains Mono` (self-hosted variable `.woff2` via `next/font/local`) strictly for file paths, API endpoints, diff blocks, tokens, JWT/JSON/Regex utilities, and `tabular-nums` telemetry.
-- **Anti-Slop Typography Rules**: No eyebrow/kicker labels above headings, no gradient text fills, and no decorative `01/02/03` numbering outside genuine sequential wizards.
-
-## Layout & Navigation Architecture
-
-- **Persuade Surfaces (`/`, `/onboarding`)**: Single-row navigation, split-screen thesis with an interactive Ask NEXORA live execution trace in the first viewport, and an interactive 13-division inspector ledger.
-- **Operate Shell (`/workspace/*`)**: Collapsible left division rail (256px expanded / 64px collapsed + mobile drawer), sticky 56px top bar with breadcrumb, global `Ctrl+K` Command Palette, and light/dark theme toggle.
-- **Iconography**: Vector SVG icons exclusively via `@phosphor-icons/react`, paired with text labels and `aria-hidden="true"` or explicit `aria-label` on icon-only buttons.
+- **Primary Sans (`--font-sans`):** `Schibsted Grotesk` (self-hosted `.woff2` via `next/font/local`).
+- **Technical Mono (`--font-mono`):** `JetBrains Mono` (self-hosted `.woff2` via `next/font/local`) for OTP tiles, telemetry metrics, API routes, code diffs, and tabular numerals.
+- **Anti-Slop Craft Rules:** Full hairline specular borders on rounded containers (no single-side border stripes), solid accessible text ink without gradient text clipping, and `@supports not (backdrop-filter)` opaque fallbacks.

@@ -22,19 +22,19 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] border border-transparent shadow-[var(--shadow-sm)]",
+    "btn-ripple bg-[image:var(--accent-gradient)] text-[var(--accent-primary-fg)] border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_8px_20px_rgba(37,99,235,0.28)] hover:brightness-110 hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_12px_26px_rgba(37,99,235,0.38)]",
   secondary:
-    "bg-surface text-ink border border-line hover:bg-hover hover:border-line-strong",
+    "btn-fill-center liquid-glass text-ink hover:border-[color-mix(in_srgb,var(--accent-primary)_40%,var(--glass-border))] hover:-translate-y-px hover:shadow-[var(--shadow-md)]",
   ghost:
-    "bg-transparent text-ink-secondary border border-transparent hover:bg-hover hover:text-ink",
+    "bg-transparent text-ink-secondary border border-transparent hover:bg-hover/80 hover:text-ink hover:backdrop-blur-sm",
   danger:
-    "bg-[var(--status-danger)] text-white border border-transparent hover:opacity-90",
+    "btn-ripple bg-[var(--status-danger)] text-white border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_16px_rgba(190,18,60,0.28)] hover:brightness-110 hover:-translate-y-px",
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-xs gap-1.5",
-  md: "h-9 px-3.5 text-sm gap-2",
-  lg: "h-11 px-5 text-sm gap-2",
+  sm: "h-8 px-3 text-xs gap-1.5 rounded-lg",
+  md: "h-9 px-4 text-sm gap-2 rounded-xl",
+  lg: "h-11 px-5 text-sm gap-2 rounded-xl",
 };
 
 export function buttonClassName(
@@ -42,7 +42,7 @@ export function buttonClassName(
   size: ButtonSize = "md",
   className = ""
 ) {
-  return `inline-flex items-center justify-center rounded-md font-medium transition-[transform,background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease-out)] cursor-pointer select-none touch-manipulation active:scale-[0.97] ${variantStyles[variant]} ${sizeStyles[size]} ${className}`;
+  return `inline-flex items-center justify-center font-medium transition-[transform,background-color,border-color,color,box-shadow,filter] duration-150 ease-[var(--ease-out)] cursor-pointer select-none touch-manipulation active:scale-[0.97] ${variantStyles[variant]} ${sizeStyles[size]} ${className}`;
 }
 
 export function Button({
@@ -83,14 +83,14 @@ interface StatusBadgeProps {
 
 const badgeStyles: Record<StatusTone, string> = {
   verified:
-    "bg-[var(--status-verified-soft)] text-[var(--status-verified)] border-[color-mix(in_srgb,var(--status-verified)_25%,transparent)]",
+    "bg-[var(--status-verified-soft)] text-[var(--status-verified)] border-[color-mix(in_srgb,var(--status-verified)_28%,transparent)]",
   warning:
-    "bg-[var(--status-warning-soft)] text-[var(--status-warning)] border-[color-mix(in_srgb,var(--status-warning)_25%,transparent)]",
+    "bg-[var(--status-warning-soft)] text-[var(--status-warning)] border-[color-mix(in_srgb,var(--status-warning)_28%,transparent)]",
   danger:
-    "bg-[var(--status-danger-soft)] text-[var(--status-danger)] border-[color-mix(in_srgb,var(--status-danger)_25%,transparent)]",
+    "bg-[var(--status-danger-soft)] text-[var(--status-danger)] border-[color-mix(in_srgb,var(--status-danger)_28%,transparent)]",
   info:
-    "bg-[var(--status-info-soft)] text-[var(--status-info)] border-[color-mix(in_srgb,var(--status-info)_25%,transparent)]",
-  neutral: "bg-subtle text-ink-secondary border-line",
+    "bg-[var(--status-info-soft)] text-[var(--status-info)] border-[color-mix(in_srgb,var(--status-info)_28%,transparent)]",
+  neutral: "bg-subtle/80 text-ink-secondary border-line",
 };
 
 export function StatusBadge({
@@ -102,7 +102,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium tabular-nums sm:whitespace-nowrap ${badgeStyles[tone]} ${className}`}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm tabular-nums sm:whitespace-nowrap ${badgeStyles[tone]} ${className}`}
     >
       {tone === "verified" && <CheckCircle {...iconProps} className="shrink-0" />}
       {tone === "warning" && <Warning {...iconProps} className="shrink-0" />}
@@ -131,7 +131,7 @@ export function Panel({
 }: PanelProps) {
   return (
     <div
-      className={`rounded-lg border border-line bg-surface ${padded ? "p-5" : ""} ${className}`}
+      className={`rounded-2xl liquid-glass ${padded ? "p-5" : ""} ${className}`}
       {...rest}
     >
       {children}
@@ -151,7 +151,7 @@ export function PanelHeader({
   actions,
 }: PanelHeaderProps) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-subtle px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-subtle/80 px-5 py-4">
       <div className="min-w-0">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {description && (
@@ -177,14 +177,14 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       onClick={toggleTheme}
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      className={`inline-flex items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:bg-hover hover:text-ink transition-colors duration-150 cursor-pointer ${
+      className={`btn-neon-glow inline-flex items-center justify-center rounded-xl liquid-glass text-ink-secondary hover:text-ink active:scale-[0.95] cursor-pointer select-none touch-manipulation ${
         compact ? "h-9 w-9" : "h-9 px-3 gap-2 text-xs font-medium"
       }`}
     >
       {isDark ? (
-        <Sun size={16} aria-hidden="true" />
+        <Sun size={16} weight="duotone" className="text-amber-400" aria-hidden="true" />
       ) : (
-        <Moon size={16} aria-hidden="true" />
+        <Moon size={16} weight="duotone" className="text-indigo-600" aria-hidden="true" />
       )}
       {!compact && <span>{isDark ? "Light" : "Dark"}</span>}
     </button>
@@ -212,7 +212,7 @@ export function TabStrip<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="flex flex-wrap items-center gap-1 border-b border-line pb-px"
+      className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-subtle/75 p-1 backdrop-blur-md"
     >
       {items.map((item) => {
         const active = item.id === value;
@@ -223,15 +223,21 @@ export function TabStrip<T extends string>({
             type="button"
             aria-selected={active}
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.97] select-none touch-manipulation cursor-pointer ${
               active
-                ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-[var(--accent-primary)]"
-                : "text-ink-muted hover:text-ink"
+                ? "liquid-glass text-ink shadow-[var(--shadow-sm)]"
+                : "text-ink-muted hover:bg-hover/55 hover:text-ink"
             }`}
           >
             <span>{item.label}</span>
             {typeof item.count === "number" && (
-              <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary tabular-nums">
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                  active
+                    ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                    : "bg-canvas/70 text-ink-secondary"
+                }`}
+              >
                 {item.count}
               </span>
             )}

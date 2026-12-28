@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { ShieldCheck } from "@phosphor-icons/react";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { VerificationClaim } from "@/lib/nexora-data";
 import {
   Button,
@@ -101,14 +102,17 @@ export function VeriFlowWorkspace() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            VeriFlow — Verification &amp; Quality Intelligence
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Evidence verification, hallucination risk scoring, citation checking,
-            and requirement-to-code validation against real repository files.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id="verify" size={22} boxSize="lg" className="mt-0.5" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+              VeriFlow — Verification &amp; Quality Intelligence
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Evidence verification, hallucination risk scoring, citation checking,
+              and requirement-to-code validation against real repository files.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -123,10 +127,10 @@ export function VeriFlowWorkspace() {
         actionHint="Click Verify Claim below"
       />
 
-      <div className="flex items-start gap-3 rounded-lg border border-line bg-subtle px-4 py-3 text-xs text-ink-secondary">
+      <div className="flex items-start gap-3 rounded-2xl liquid-glass px-4 py-3.5 text-xs text-ink-secondary">
         <ShieldCheck
           size={18}
-          className="text-[var(--accent-text)] shrink-0 mt-0.5"
+          className="text-[var(--status-verified)] shrink-0 mt-0.5"
           aria-hidden="true"
         />
         <p>
@@ -134,7 +138,7 @@ export function VeriFlowWorkspace() {
         </p>
       </div>
 
-      <Panel padded>
+      <Panel padded className="liquid-glass-elevated">
         <form onSubmit={handleAuditDraft} className="space-y-3">
           <label
             htmlFor="veriflow-draft"
@@ -149,7 +153,7 @@ export function VeriFlowWorkspace() {
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               placeholder="e.g. Verification checks schema tables users and authSessions in src/db/schema.ts"
-              className="h-10 flex-1 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-[var(--accent-primary)] focus:outline-none"
+              className="glass-input h-11 flex-1 rounded-xl px-3.5 text-base sm:text-sm text-ink placeholder:text-ink-muted"
             />
             <Button type="submit" variant="primary" size="md" loading={verifying}>
               Verify Claim

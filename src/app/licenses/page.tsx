@@ -21,8 +21,8 @@ const LICENSES = [
 
 export default function LicensesPage() {
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="border-b border-line bg-surface">
+    <div className="nexora-mesh-bg min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass-elevated)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
           <Link href="/" aria-label="Return to NEXORA home">
             <NexoraLogo size={24} />
@@ -31,7 +31,7 @@ export default function LicensesPage() {
             <ThemeToggle compact />
             <Link
               href="/login"
-              className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+              className="btn-fill-center rounded-lg liquid-glass px-3 py-1.5 text-xs font-medium text-ink hover:text-[var(--accent-text)]"
             >
               Sign in
             </Link>
@@ -49,7 +49,7 @@ export default function LicensesPage() {
           </p>
         </div>
 
-        <Panel padded className="space-y-4 text-sm text-ink-secondary leading-relaxed">
+        <Panel padded className="p-6 liquid-glass-elevated space-y-4 text-sm text-ink-secondary leading-relaxed">
           <p className="text-xs">
             Customer organizations retain 100% ownership of all documents, code, claims, and datasets
             submitted to their isolated NEXORA workspaces. Core platform orchestration, UI design,

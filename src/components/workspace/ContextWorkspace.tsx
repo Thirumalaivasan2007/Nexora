@@ -14,6 +14,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ContextDocument } from "@/lib/nexora-data";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import {
   Button,
   Panel,
@@ -416,13 +417,16 @@ export function ContextWorkspace() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
-            ContextOS — Context &amp; Knowledge Intelligence
-          </h1>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Upload specs, analyze your workspace knowledge artifacts, inspect document graph nodes, and query persistent memory.
-          </p>
+        <div className="flex items-start gap-3.5">
+          <DivisionBadge id="context" size={22} boxSize="lg" className="mt-0.5" />
+          <div>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink">
+              ContextOS — Context &amp; Knowledge Intelligence
+            </h1>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Upload specs, analyze your workspace knowledge artifacts, inspect document graph nodes, and query persistent memory.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink-muted tabular-nums">
           <Button
@@ -616,27 +620,27 @@ export function ContextWorkspace() {
                   void processUploadedFile(dropped);
                 }
               }}
-              className={`mb-4 rounded-lg border border-dashed px-4 py-4 transition-[transform,border-color,background-color] duration-200 ease-[var(--ease-out)] ${
+              className={`mb-4 rounded-2xl border border-dashed px-4 py-4 backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 ease-[var(--ease-out)] ${
                 dragActive
-                  ? "border-[var(--accent-primary)] bg-brand-soft scale-[1.005]"
+                  ? "border-[var(--accent-primary)] bg-brand-soft scale-[1.005] shadow-[var(--shadow-md)]"
                   : uploadStage.status === "complete"
-                  ? "border-[var(--status-verified)]/50 bg-[var(--status-verified-soft)]"
+                  ? "border-[var(--status-verified)]/55 bg-[var(--status-verified-soft)]"
                   : uploadStage.status === "error"
-                  ? "border-[var(--status-danger)]/50 bg-[var(--status-danger-soft)]"
-                  : "border-line-strong bg-subtle/60 hover:border-[var(--accent-primary)]"
+                  ? "border-[var(--status-danger)]/55 bg-[var(--status-danger-soft)]"
+                  : "border-line-strong bg-canvas/55 hover:border-[var(--accent-primary)]"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div
-                    className={`relative overflow-hidden flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    className={`relative overflow-hidden flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border transition-all duration-200 ${
                       uploadStage.status === "complete"
-                        ? "border-[var(--status-verified)] bg-canvas text-[var(--status-verified)] shadow-[var(--shadow-sm)]"
+                        ? "border-[var(--status-verified)] bg-surface/90 text-[var(--status-verified)] shadow-[0_0_24px_rgba(16,185,129,0.28)]"
                         : uploadStage.status === "error"
-                        ? "border-[var(--status-danger)] bg-canvas text-[var(--status-danger)]"
+                        ? "border-[var(--status-danger)] bg-surface/90 text-[var(--status-danger)]"
                         : uploadStage.status === "uploading"
-                        ? "ring-dashed-orbit border-[var(--accent-primary)] bg-surface/90 backdrop-blur-sm text-[var(--accent-text)]"
-                        : "border-line bg-surface/85 backdrop-blur-sm text-[var(--accent-text)]"
+                        ? "ring-dashed-orbit border-[var(--accent-primary)] bg-surface/90 backdrop-blur-md text-[var(--accent-text)] shadow-[0_0_22px_rgba(37,99,235,0.26)]"
+                        : "liquid-glass text-[var(--accent-text)]"
                     }`}
                   >
                     {uploadStage.status !== "idle" && (
@@ -645,21 +649,21 @@ export function ContextWorkspace() {
                         style={{ transform: `scaleY(${uploadStage.progress / 100})` }}
                         className={`pointer-events-none absolute inset-0 origin-bottom transition-transform duration-300 ease-[var(--ease-out)] ${
                           uploadStage.status === "complete"
-                            ? "bg-[var(--status-verified)]/25"
+                            ? "bg-[var(--status-verified)]/30"
                             : uploadStage.status === "error"
-                            ? "bg-[var(--status-danger)]/25"
-                            : "bg-[var(--accent-primary)]/25"
+                            ? "bg-[var(--status-danger)]/28"
+                            : "bg-gradient-to-t from-blue-500/45 to-cyan-400/25"
                         }`}
                       />
                     )}
                     <span className={`relative z-10 ${uploadStage.status === "uploading" ? "file-pill-travel" : ""}`}>
                       {uploadStage.status === "complete" ? (
-                        <CheckCircle size={20} weight="fill" aria-hidden="true" />
+                        <CheckCircle size={22} weight="fill" aria-hidden="true" />
                       ) : uploadStage.status === "error" ? (
-                        <WarningCircle size={20} weight="fill" aria-hidden="true" />
+                        <WarningCircle size={22} weight="fill" aria-hidden="true" />
                       ) : (
                         <CloudArrowUp
-                          size={20}
+                          size={22}
                           weight="duotone"
                           aria-hidden="true"
                         />
@@ -691,7 +695,7 @@ export function ContextWorkspace() {
                       <span>Retry Upload</span>
                     </Button>
                   )}
-                  <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-hover cursor-pointer">
+                  <label className="btn-fill-center inline-flex h-8 items-center gap-1.5 rounded-lg liquid-glass px-3 text-xs font-medium text-ink cursor-pointer">
                     <UploadSimple size={14} aria-hidden="true" />
                     <span>Browse File</span>
                     <input

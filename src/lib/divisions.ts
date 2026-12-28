@@ -365,6 +365,104 @@ export const CORE_DIVISION_IDS = [
   "workflows",
 ] as const;
 
+export interface DivisionAccent {
+  hueHex: string;
+  darkHueHex: string;
+  cssVar: string;
+  gradient: string;
+}
+
+const DIVISION_ACCENTS: Record<string, DivisionAccent> = {
+  overview: {
+    hueHex: "#2563eb",
+    darkHueHex: "#60a5fa",
+    cssVar: "#3b82f6",
+    gradient: "linear-gradient(135deg, #2563eb, #4f46e5)",
+  },
+  context: {
+    hueHex: "#1d4ed8",
+    darkHueHex: "#60a5fa",
+    cssVar: "#3b82f6",
+    gradient: "linear-gradient(135deg, #2563eb, #0284c7)",
+  },
+  developer: {
+    hueHex: "#0284c7",
+    darkHueHex: "#22d3ee",
+    cssVar: "#06b6d4",
+    gradient: "linear-gradient(135deg, #0284c7, #06b6d4)",
+  },
+  verify: {
+    hueHex: "#059669",
+    darkHueHex: "#34d399",
+    cssVar: "#10b981",
+    gradient: "linear-gradient(135deg, #059669, #14b8a6)",
+  },
+  agents: {
+    hueHex: "#7c3aed",
+    darkHueHex: "#a78bfa",
+    cssVar: "#8b5cf6",
+    gradient: "linear-gradient(135deg, #7c3aed, #6366f1)",
+  },
+  workflows: {
+    hueHex: "#d97706",
+    darkHueHex: "#fbbf24",
+    cssVar: "#f59e0b",
+    gradient: "linear-gradient(135deg, #d97706, #f59e0b)",
+  },
+  twin: {
+    hueHex: "#4f46e5",
+    darkHueHex: "#818cf8",
+    cssVar: "#6366f1",
+    gradient: "linear-gradient(135deg, #4f46e5, #0ea5e9)",
+  },
+  security: {
+    hueHex: "#e11d48",
+    darkHueHex: "#fb7185",
+    cssVar: "#f43f5e",
+    gradient: "linear-gradient(135deg, #e11d48, #f97316)",
+  },
+  learning: {
+    hueHex: "#0d9488",
+    darkHueHex: "#2dd4bf",
+    cssVar: "#14b8a6",
+    gradient: "linear-gradient(135deg, #0d9488, #06b6d4)",
+  },
+  business: {
+    hueHex: "#15803d",
+    darkHueHex: "#4ade80",
+    cssVar: "#22c55e",
+    gradient: "linear-gradient(135deg, #16a34a, #10b981)",
+  },
+  data: {
+    hueHex: "#0369a1",
+    darkHueHex: "#38bdf8",
+    cssVar: "#0ea5e9",
+    gradient: "linear-gradient(135deg, #0284c7, #3b82f6)",
+  },
+  research: {
+    hueHex: "#a21caf",
+    darkHueHex: "#e879f9",
+    cssVar: "#d946ef",
+    gradient: "linear-gradient(135deg, #a21caf, #8b5cf6)",
+  },
+  operations: {
+    hueHex: "#ea580c",
+    darkHueHex: "#fb923c",
+    cssVar: "#f97316",
+    gradient: "linear-gradient(135deg, #ea580c, #f59e0b)",
+  },
+  platform: {
+    hueHex: "#4338ca",
+    darkHueHex: "#818cf8",
+    cssVar: "#6366f1",
+    gradient: "linear-gradient(135deg, #4338ca, #7c3aed)",
+  },
+};
+
+export function getDivisionAccent(id: string): DivisionAccent {
+  return DIVISION_ACCENTS[id] ?? DIVISION_ACCENTS.platform;
+}
+
 export function getDivisionById(id: string): DivisionMeta | undefined {
   return DIVISIONS.find((division) => division.id === id);
 }

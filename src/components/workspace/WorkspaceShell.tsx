@@ -20,7 +20,7 @@ import {
 } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS } from "@/lib/divisions";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge, DivisionIcon } from "@/components/ui/DivisionIcon";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { ThemeToggle } from "@/components/ui/Primitives";
 import { CommandPalette } from "./CommandPalette";
@@ -50,23 +50,34 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       title={collapsed ? label : undefined}
-      className={`group flex items-center justify-between gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors duration-150 ${
+      className={`group flex items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.98] ${
         active
-          ? "bg-surface text-ink font-medium shadow-[var(--shadow-sm)] border border-line"
-          : "text-ink-secondary hover:bg-hover hover:text-ink border border-transparent"
+          ? "liquid-glass text-ink font-semibold shadow-[var(--shadow-sm)]"
+          : "text-ink-secondary hover:bg-hover/70 hover:text-ink border border-transparent"
       }`}
     >
       <span className="flex items-center gap-2.5 min-w-0">
-        <DivisionIcon
-          id={id}
-          size={17}
-          weight={active ? "fill" : "regular"}
-          className={active ? "text-[var(--accent-text)] shrink-0" : "shrink-0"}
-        />
+        {collapsed ? (
+          <DivisionIcon
+            id={id}
+            size={18}
+            colored
+            weight={active ? "fill" : "duotone"}
+            className="shrink-0"
+          />
+        ) : (
+          <DivisionBadge id={id} size={15} boxSize="sm" />
+        )}
         {!collapsed && <span className="truncate">{label}</span>}
       </span>
       {!collapsed && badge && (
-        <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-muted shrink-0">
+        <span
+          className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] shrink-0 ${
+            active
+              ? "bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold"
+              : "bg-subtle/80 text-ink-muted"
+          }`}
+        >
           {badge}
         </span>
       )}
@@ -95,7 +106,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const closeMobile = () => setMobileOpen(false);
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-rail border-r border-line">
+    <div className="flex h-full flex-col bg-[var(--glass-elevated)] backdrop-blur-xl border-r border-line">
       <div className="flex h-14 items-center justify-between border-b border-line px-3.5">
         <Link
           href="/"
@@ -199,7 +210,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-dvh bg-canvas text-ink">
+    <div className="nexora-mesh-bg flex min-h-dvh bg-canvas text-ink overflow-x-clip">
       <a
         href="#workspace-main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-[var(--accent-primary)] focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
@@ -220,7 +231,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       {/* Mobile / tablet slide-over sidebar */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 flex lg:hidden bg-black/45"
+          className="fixed inset-0 z-40 flex lg:hidden bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-label="Workspace navigation"
@@ -233,13 +244,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 sm:px-6 backdrop-blur-sm">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-[var(--glass-elevated)] px-4 sm:px-6 backdrop-blur-xl">
           <div className="flex flex-1 items-center gap-2.5 min-w-0 overflow-hidden">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open division menu"
-              className="inline-flex lg:hidden h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:bg-hover cursor-pointer"
+              className="btn-neon-glow inline-flex lg:hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl liquid-glass text-ink-secondary hover:text-ink cursor-pointer"
             >
               <List size={18} aria-hidden="true" />
             </button>
@@ -254,7 +265,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setManualOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+              className="btn-fill-center inline-flex h-9 items-center gap-1.5 rounded-xl liquid-glass px-2.5 text-xs font-medium text-ink transition-all active:scale-[0.97] cursor-pointer"
               title="Open interactive NEXORA User Manual & Step-by-Step Flow"
               aria-label="Open user manual and flow guide"
             >
@@ -266,13 +277,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-subtle px-2.5 text-xs text-ink-secondary hover:bg-hover hover:text-ink transition-colors cursor-pointer"
+              className="btn-scale-lift inline-flex h-9 items-center gap-2 rounded-xl liquid-glass px-2.5 text-xs text-ink-secondary hover:text-ink active:scale-[0.97] cursor-pointer"
               aria-label="Open global search and command palette"
             >
-              <MagnifyingGlass size={15} className="shrink-0" aria-hidden="true" />
+              <MagnifyingGlass size={15} className="shrink-0 text-[var(--accent-text)]" aria-hidden="true" />
               <span className="hidden xl:inline">Search 13 divisions...</span>
               <span className="hidden md:inline xl:hidden">Search</span>
-              <kbd className="hidden sm:inline rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+              <kbd className="hidden sm:inline rounded-md border border-line bg-canvas/80 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
                 Ctrl K
               </kbd>
             </button>
@@ -285,10 +296,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Floating Magnetic Glass Capsule Mobile Navigation Dock */}
+      {/* Floating Magnetic Glass Capsule Mobile Navigation Dock (Reel 4 Cyber + Magnetic) */}
       <nav
         aria-label="Quick mobile navigation"
-        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border border-line-strong bg-surface/85 px-2 py-1.5 shadow-[var(--shadow-lg)] backdrop-blur-md max-w-[95vw]"
+        className="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full liquid-glass-elevated px-2 py-1.5 max-w-[95vw]"
       >
         {[
           { href: "/workspace", id: "hub", label: "Hub" },
@@ -305,18 +316,18 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               aria-current={active ? "page" : undefined}
               className={`relative flex flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-[transform,background-color,color,box-shadow] duration-200 ease-[var(--ease-out)] active:scale-[0.95] select-none touch-manipulation cursor-pointer whitespace-nowrap ${
                 active
-                  ? "-translate-y-1 bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] shadow-[var(--shadow-md)] ring-2 ring-[var(--accent-primary)]/35"
-                  : "text-ink-secondary hover:bg-hover hover:text-ink"
+                  ? "-translate-y-1 bg-[image:var(--accent-gradient)] text-white shadow-[0_8px_20px_rgba(37,99,235,0.4)] ring-2 ring-white/25"
+                  : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
               }`}
             >
               <span className="flex items-center gap-1">
-                <DivisionIcon id={item.id} size={14} className="shrink-0" />
+                <DivisionIcon id={item.id} size={14} colored={!active} className="shrink-0" />
                 <span>{item.label}</span>
               </span>
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-1 h-0.5 w-4 rounded-full bg-[var(--status-info)] shadow-[0_0_8px_var(--status-info)]"
+                  className="absolute -bottom-1 h-0.5 w-5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(103,232,249,0.95)]"
                 />
               )}
             </Link>

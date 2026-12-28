@@ -11,7 +11,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { CORE_DIVISION_IDS, DIVISIONS } from "@/lib/divisions";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { Button, Panel, StatusBadge, ThemeToggle } from "@/components/ui/Primitives";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
@@ -121,20 +121,20 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="border-b border-line bg-surface">
+    <div className="nexora-mesh-bg min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass-elevated)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-4">
             <Link href="/" aria-label="Back to NEXORA landing page">
               <NexoraLogo size={24} />
             </Link>
-            <span className="text-xs text-ink-muted">Workspace Initialization</span>
+            <span className="hidden sm:inline text-xs text-ink-muted">Workspace Initialization</span>
           </div>
           <div className="flex items-center gap-2.5">
             <ThemeToggle compact />
             <Link
               href="/workspace"
-              className="text-xs font-medium text-ink-secondary hover:text-ink"
+              className="btn-fill-center rounded-lg liquid-glass px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
             >
               Skip to workspace
             </Link>
@@ -153,7 +153,7 @@ export default function OnboardingPage() {
           </p>
         </div>
 
-        {/* Sequential Progress Stepper (genuine 3-step flow) */}
+        {/* Sequential Progress Stepper */}
         <ol className="mb-8 grid grid-cols-3 gap-3" aria-label="Onboarding steps">
           {[
             { num: 1, title: "Workspace Identity" },
@@ -165,27 +165,27 @@ export default function OnboardingPage() {
             return (
               <li
                 key={item.num}
-                className={`rounded-md border px-3.5 py-2.5 text-xs transition-colors ${
+                className={`rounded-xl border px-3.5 py-3 text-xs transition-all duration-150 ${
                   current
-                    ? "border-[var(--accent-primary)] bg-surface"
+                    ? "liquid-glass-elevated border-[var(--accent-primary)]/50 shadow-[var(--shadow-sm)]"
                     : completed
-                    ? "border-line bg-subtle"
-                    : "border-line-subtle bg-canvas text-ink-muted"
+                    ? "liquid-glass border-[var(--status-verified)]/35"
+                    : "border-line-subtle bg-subtle/40 text-ink-muted backdrop-blur-sm"
                 }`}
               >
                 <div className="flex items-center gap-2 font-medium">
                   <span
-                    className={`inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] ${
+                    className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
                       completed
                         ? "bg-[var(--status-verified)] text-white"
                         : current
-                        ? "bg-[var(--accent-primary)] text-white"
+                        ? "bg-[image:var(--accent-gradient)] text-white"
                         : "bg-subtle text-ink-muted border border-line"
                     }`}
                   >
-                    {completed ? <Check size={11} weight="bold" aria-hidden="true" /> : item.num}
+                    {completed ? <Check size={12} weight="bold" aria-hidden="true" /> : item.num}
                   </span>
-                  <span className={current || completed ? "text-ink" : "text-ink-muted"}>
+                  <span className={`truncate ${current || completed ? "text-ink font-semibold" : "text-ink-muted"}`}>
                     {item.title}
                   </span>
                 </div>
@@ -194,7 +194,7 @@ export default function OnboardingPage() {
           })}
         </ol>
 
-        <Panel padded className="space-y-6">
+        <Panel padded className="p-6 sm:p-7 liquid-glass-elevated space-y-6">
           {step === 1 && (
             <div className="space-y-5">
               <div>
@@ -218,7 +218,7 @@ export default function OnboardingPage() {
                     value={workspaceName}
                     onChange={(e) => setWorkspaceName(e.target.value)}
                     aria-describedby={nameError ? "ws-name-error" : undefined}
-                    className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     placeholder="e.g. Production Platform"
                   />
                   {nameError && (
@@ -240,7 +240,7 @@ export default function OnboardingPage() {
                     type="text"
                     value={organization}
                     onChange={(e) => setOrganization(e.target.value)}
-                    className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     placeholder="Organization name"
                   />
                 </div>
@@ -257,7 +257,7 @@ export default function OnboardingPage() {
                     type="text"
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
-                    className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                   />
                 </div>
 
@@ -272,7 +272,7 @@ export default function OnboardingPage() {
                     id="ws-role"
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
-                    className="h-10 w-full rounded-md border border-line bg-canvas px-3 py-1.5 text-sm leading-normal text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="glass-input h-11 w-full rounded-xl px-3.5 py-1.5 text-base sm:text-sm leading-normal text-ink"
                   >
                     <option value="Principal Architect">Principal Architect</option>
                     <option value="Staff Backend Engineer">Staff Backend Engineer</option>
@@ -296,16 +296,16 @@ export default function OnboardingPage() {
                 </p>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {PRESET_SOURCES.map((src) => {
                   const active = sources.includes(src);
                   return (
                     <label
                       key={src}
-                      className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-sm cursor-pointer transition-colors ${
+                      className={`btn-scale-lift flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm cursor-pointer transition-all ${
                         active
-                          ? "border-[var(--accent-primary)] bg-brand-soft"
-                          : "border-line bg-canvas hover:bg-hover"
+                          ? "border-[var(--accent-primary)]/50 bg-brand-soft shadow-[var(--shadow-sm)]"
+                          : "liquid-glass hover:border-line-strong"
                       }`}
                     >
                       <span className="flex items-center gap-3 font-mono text-xs text-ink">
@@ -342,7 +342,7 @@ export default function OnboardingPage() {
                     }
                   }}
                   placeholder="Add custom repository, file path, or MCP URL..."
-                  className="h-9 flex-1 rounded-md border border-line bg-canvas px-3 font-mono text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="glass-input h-10 flex-1 rounded-xl px-3.5 font-mono text-xs text-ink"
                 />
                 <Button variant="secondary" size="md" onClick={addCustomSource}>
                   <Plus size={14} aria-hidden="true" />
@@ -357,7 +357,7 @@ export default function OnboardingPage() {
                     .map((custom) => (
                       <div
                         key={custom}
-                        className="flex items-center justify-between rounded border border-line bg-subtle px-3 py-1.5 font-mono text-xs"
+                        className="flex items-center justify-between rounded-xl border border-line bg-subtle/75 px-3.5 py-2 font-mono text-xs"
                       >
                         <span>{custom}</span>
                         <button
@@ -386,7 +386,7 @@ export default function OnboardingPage() {
                 </p>
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {DIVISIONS.map((div) => {
                   const isCore = (CORE_DIVISION_IDS as readonly string[]).includes(div.id);
                   const enabled = selectedDivisions.includes(div.id);
@@ -396,18 +396,14 @@ export default function OnboardingPage() {
                       type="button"
                       onClick={() => toggleDivision(div.id)}
                       disabled={isCore}
-                      className={`flex items-start justify-between gap-3 rounded-md border p-3 text-left transition-colors ${
+                      className={`btn-scale-lift flex items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-all ${
                         enabled
-                          ? "border-[var(--accent-primary)] bg-brand-soft"
-                          : "border-line bg-canvas hover:bg-hover"
+                          ? "border-[var(--accent-primary)]/45 bg-brand-soft shadow-[var(--shadow-sm)]"
+                          : "liquid-glass hover:border-line-strong"
                       } ${isCore ? "cursor-default" : "cursor-pointer"}`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <DivisionIcon
-                          id={div.id}
-                          size={18}
-                          className="mt-0.5 shrink-0 text-[var(--accent-text)]"
-                        />
+                        <DivisionBadge id={div.id} size={17} boxSize="sm" />
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-ink">
                             {div.shortName}

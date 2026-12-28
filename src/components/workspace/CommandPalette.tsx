@@ -12,7 +12,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { DIVISIONS } from "@/lib/divisions";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { useTheme } from "@/components/ui/ThemeProvider";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -195,21 +195,21 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-16 sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 backdrop-blur-xs px-4 pt-16 sm:pt-24"
       role="dialog"
       aria-modal="true"
       aria-label="Global Workspace Search and Command Palette"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl overflow-hidden rounded-lg border border-line-strong bg-surface shadow-[var(--shadow-lg)]"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl liquid-glass-elevated"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
           <MagnifyingGlass
             size={18}
-            className="text-ink-muted shrink-0"
+            className="text-[var(--accent-text)] shrink-0"
             aria-hidden="true"
           />
           <input
@@ -224,11 +224,21 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
             aria-label="Search divisions, files, and commands"
             className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search query"
+              className="rounded-lg p-1 text-ink-muted hover:bg-hover hover:text-ink cursor-pointer"
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close command palette"
-            className="inline-flex h-7 w-7 items-center justify-center rounded border border-line text-ink-muted hover:bg-hover hover:text-ink cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line text-ink-muted hover:bg-hover hover:text-ink cursor-pointer"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -240,7 +250,7 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
               No matching divisions, indexed files, or actions for &ldquo;{query}&rdquo;.
             </div>
           ) : (
-            <ul role="listbox" aria-label="Search results" className="space-y-0.5">
+            <ul role="listbox" aria-label="Search results" className="space-y-1">
               {filtered.map((item, index) => {
                 const selected = index === safeIndex;
                 return (
@@ -249,26 +259,28 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
                       type="button"
                       onClick={() => triggerItem(item)}
                       onMouseEnter={() => setActiveIndex(index)}
-                      className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                        selected ? "bg-brand-soft text-ink" : "hover:bg-hover text-ink"
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-all cursor-pointer ${
+                        selected ? "bg-brand-soft text-ink shadow-[var(--shadow-sm)]" : "hover:bg-hover/60 text-ink"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-line bg-subtle text-ink-secondary">
-                          {item.divisionId ? (
-                            <DivisionIcon id={item.divisionId} size={16} />
-                          ) : item.id === "act-theme" ? (
-                            theme === "dark" ? (
-                              <Sun size={16} aria-hidden="true" />
+                        {item.divisionId ? (
+                          <DivisionBadge id={item.divisionId} size={16} boxSize="sm" />
+                        ) : (
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line bg-subtle text-ink-secondary">
+                            {item.id === "act-theme" ? (
+                              theme === "dark" ? (
+                                <Sun size={15} aria-hidden="true" />
+                              ) : (
+                                <Moon size={15} aria-hidden="true" />
+                              )
+                            ) : item.group === "Indexed Context" ? (
+                              <FileCode size={15} aria-hidden="true" />
                             ) : (
-                              <Moon size={16} aria-hidden="true" />
-                            )
-                          ) : item.group === "Indexed Context" ? (
-                            <FileCode size={16} aria-hidden="true" />
-                          ) : (
-                            <Lightning size={16} aria-hidden="true" />
-                          )}
-                        </span>
+                              <Lightning size={15} aria-hidden="true" />
+                            )}
+                          </span>
+                        )}
                         <div className="min-w-0">
                           <div className="truncate text-sm font-medium text-ink">
                             {item.title}
@@ -279,7 +291,7 @@ function CommandPaletteDialog({ onClose }: { onClose: () => void }) {
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="hidden sm:inline rounded bg-subtle px-2 py-0.5 font-mono text-[11px] text-ink-muted">
+                        <span className="hidden sm:inline rounded-full bg-subtle/85 px-2.5 py-0.5 font-mono text-[11px] text-ink-muted">
                           {item.group}
                         </span>
                         <ArrowRight

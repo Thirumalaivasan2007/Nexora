@@ -2,8 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CheckCircle, Spinner, Warning, XCircle } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, Spinner, Warning, XCircle } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { Button, Panel, StatusBadge, ThemeToggle } from "@/components/ui/Primitives";
@@ -22,8 +21,7 @@ interface InviteInfo {
 }
 
 export function InviteAcceptPortal({ token }: { token: string }) {
-  const router = useRouter();
-  const { user, refreshAuth } = useAuth();
+  const { user } = useAuth();
 
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -122,12 +120,22 @@ export function InviteAcceptPortal({ token }: { token: string }) {
           return;
         }
         if (data.requiresMfa) {
-          router.replace(`/login?step=mfa&next=${encodeURIComponent("/workspace")}`);
+          window.location.assign(
+            new URL(
+              `/login?step=mfa&next=${encodeURIComponent("/workspace")}`,
+              window.location.origin
+            ).toString()
+          );
           return;
         }
         setOutcome("accepted");
-        await refreshAuth();
-        window.setTimeout(() => router.replace("/workspace"), 1000);
+        window.setTimeout(
+          () =>
+            window.location.assign(
+              new URL("/workspace", window.location.origin).toString()
+            ),
+          700
+        );
       } finally {
         setSubmitting(false);
       }
@@ -156,8 +164,13 @@ export function InviteAcceptPortal({ token }: { token: string }) {
         return;
       }
       setOutcome("accepted");
-      await refreshAuth();
-      window.setTimeout(() => router.replace("/workspace"), 1200);
+      window.setTimeout(
+        () =>
+          window.location.assign(
+            new URL("/workspace", window.location.origin).toString()
+          ),
+        700
+      );
     } finally {
       setSubmitting(false);
     }
@@ -184,8 +197,8 @@ export function InviteAcceptPortal({ token }: { token: string }) {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="border-b border-line bg-surface">
+    <div className="nexora-mesh-bg min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
+      <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass-elevated)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/" aria-label="Return to NEXORA home">
             <NexoraLogo size={24} />
@@ -194,7 +207,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
             <ThemeToggle compact />
             <Link
               href="/login"
-              className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+              className="btn-fill-center rounded-lg liquid-glass px-3 py-1.5 text-xs font-medium text-ink hover:text-[var(--accent-text)]"
             >
               Sign in
             </Link>
@@ -213,7 +226,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
             </p>
           </div>
 
-          <Panel padded className="space-y-5">
+          <Panel padded className="liquid-glass-elevated space-y-5">
             {loading && (
               <div className="flex items-center justify-center gap-2 py-8 text-ink-muted text-sm">
                 <Spinner size={18} className="animate-spin" aria-hidden="true" />
@@ -228,7 +241,15 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                 <p className="text-xs text-ink-muted">
                   Ask your workspace admin to send a fresh invite.
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => router.replace("/login")}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    window.location.assign(
+                      new URL("/login", window.location.origin).toString()
+                    )
+                  }
+                >
                   Go to Sign In
                 </Button>
               </div>
@@ -236,7 +257,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
 
             {!loading && inviteInfo && !outcome && (
               <>
-                <div className="rounded-md border border-line bg-subtle p-3.5 text-xs space-y-2">
+                <div className="rounded-xl border border-line bg-subtle/75 backdrop-blur-sm p-4 text-xs space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-ink">Invitation Request</span>
                     <StatusBadge tone="warning" label="Pending Your OK" />
@@ -311,8 +332,11 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                           size="lg"
                           className="w-full"
                           onClick={() =>
-                            router.push(
-                              `/login?next=${encodeURIComponent(`/invite/${token}`)}`
+                            window.location.assign(
+                              new URL(
+                                `/login?next=${encodeURIComponent(`/invite/${token}`)}`,
+                                window.location.origin
+                              ).toString()
                             )
                           }
                         >
@@ -335,7 +359,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                                 value={existingPassword}
                                 onChange={(e) => setExistingPassword(e.target.value)}
                                 placeholder="Enter existing account password"
-                                className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                                className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                               />
                             </div>
                             <div className="flex flex-col sm:flex-row gap-2">
@@ -381,7 +405,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter your full name"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
 
@@ -400,7 +424,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
 
@@ -418,7 +442,7 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                       value={confirm}
                       onChange={(e) => setConfirm(e.target.value)}
                       placeholder="Repeat password"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
 
@@ -449,18 +473,26 @@ export function InviteAcceptPortal({ token }: { token: string }) {
             )}
 
             {outcome === "accepted" && (
-              <div className="flex flex-col items-center gap-3 py-6 text-center">
-                <CheckCircle
-                  size={40}
-                  className="text-[var(--status-verified)]"
-                  aria-hidden="true"
-                />
+              <div className="flex flex-col items-center gap-3 py-6 text-center otp-stage-enter">
+                <div className="relative flex h-16 w-16 items-center justify-center">
+                  <span aria-hidden="true" className="verified-ring-pulse absolute inset-0 rounded-full border-2 border-[var(--status-verified)]" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--status-verified)] bg-surface text-[var(--status-verified)]">
+                    <CheckCircle size={28} weight="fill" aria-hidden="true" />
+                  </div>
+                </div>
                 <p className="text-sm font-semibold text-ink">
                   Confirmed! Account activated.
                 </p>
                 <p className="text-xs text-ink-muted">
                   Redirecting to NEXORA Workspace...
                 </p>
+                <a
+                  href="/workspace"
+                  className="btn-ripple inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--status-verified)] px-4 text-xs font-semibold text-white"
+                >
+                  <span>Enter Workspace</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </a>
               </div>
             )}
 
@@ -477,7 +509,15 @@ export function InviteAcceptPortal({ token }: { token: string }) {
                 <p className="text-xs text-ink-muted">
                   You have declined this workspace invitation.
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => router.replace("/")}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    window.location.assign(
+                      new URL("/", window.location.origin).toString()
+                    )
+                  }
+                >
                   Return Home
                 </Button>
               </div>

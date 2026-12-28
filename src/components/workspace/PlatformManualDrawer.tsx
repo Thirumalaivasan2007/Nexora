@@ -17,7 +17,7 @@ import {
   ROLE_PERMISSION_GUIDE,
 } from "@/lib/division-guides";
 import { useAuth } from "@/components/auth/AuthContext";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { StatusBadge, TabStrip } from "@/components/ui/Primitives";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -50,7 +50,7 @@ export function PlatformManualDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50"
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="NEXORA User Manual & Execution Flow"
@@ -58,9 +58,9 @@ export function PlatformManualDrawer() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-2xl flex-col bg-surface border-l border-line shadow-[var(--shadow-lg)]"
+        className="flex h-full w-full max-w-2xl flex-col bg-[var(--glass-elevated)] backdrop-blur-2xl border-l border-line shadow-[var(--shadow-lg)]"
       >
-        <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-rail">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4 bg-subtle/50">
           <div className="flex items-center gap-2.5 min-w-0">
             <BookOpen size={19} className="text-[var(--accent-text)] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
@@ -76,13 +76,13 @@ export function PlatformManualDrawer() {
             type="button"
             onClick={() => setManualOpen(false)}
             aria-label="Close user manual"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-secondary hover:bg-hover cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl liquid-glass text-ink-secondary hover:text-ink cursor-pointer"
           >
             <X size={16} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="border-b border-line-subtle px-5 py-3 bg-canvas">
+        <div className="border-b border-line-subtle px-5 py-3">
           <TabStrip
             ariaLabel="Manual sections"
             value={tab}
@@ -204,11 +204,11 @@ export function PlatformManualDrawer() {
                   return (
                     <div
                       key={d.id}
-                      className="rounded-lg border border-line bg-canvas p-3.5 space-y-2"
+                      className="rounded-xl liquid-glass p-3.5 space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <DivisionIcon id={d.id} size={16} className="text-[var(--accent-text)] shrink-0" />
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <DivisionBadge id={d.id} size={15} boxSize="sm" />
                           <span className="font-semibold text-sm text-ink truncate">
                             {d.shortName} — {d.name}
                           </span>
@@ -216,7 +216,7 @@ export function PlatformManualDrawer() {
                         <Link
                           href={d.href}
                           onClick={() => setManualOpen(false)}
-                          className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2.5 py-1 font-medium text-[var(--accent-text)] hover:bg-hover"
+                          className="btn-fill-center inline-flex items-center gap-1 rounded-lg border border-line bg-surface/80 px-2.5 py-1 font-medium text-[var(--accent-text)] hover:text-ink"
                         >
                           <span>Launch</span>
                           <ArrowRight size={12} aria-hidden="true" />

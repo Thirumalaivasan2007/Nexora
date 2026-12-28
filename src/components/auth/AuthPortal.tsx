@@ -2,9 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
+  ArrowRight,
   Buildings,
+  CheckCircle,
   EnvelopeSimple,
   GithubLogo,
   GoogleLogo,
@@ -51,9 +53,8 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | "signup" }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { loading: authLoading, providers, refreshAuth } = useAuth();
+  const { loading: authLoading, providers } = useAuth();
 
   const rawNext = searchParams.get("next") || searchParams.get("redirect") || "/workspace";
   const nextUrl =
@@ -120,14 +121,23 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       .then((res) => res.json())
       .then((data: { authenticated?: boolean; pendingMfa?: { email: string } | null }) => {
         if (data.authenticated) {
-          router.replace(nextUrl);
+          const target = new URL(nextUrl, window.location.origin).toString();
+          window.location.replace(target);
         } else if (data.pendingMfa) {
           setMfaRequired(true);
           setEmail(data.pendingMfa.email);
         }
       })
       .catch(() => {});
-  }, [nextUrl, router]);
+  }, [nextUrl]);
+
+  const navigatePostAuth = (targetPath: string) => {
+    setOtpVerified(true);
+    const dest = new URL(targetPath, window.location.origin).toString();
+    window.setTimeout(() => {
+      window.location.assign(dest);
+    }, 460);
+  };
 
   const sendPasswordStepOtp = async () => {
     setSubmitting(true);
@@ -299,11 +309,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         return;
       }
 
-      setOtpVerified(true);
-      await refreshAuth();
-      await new Promise((r) => setTimeout(r, 380));
-      router.push(nextUrl);
-      router.refresh();
+      navigatePostAuth(nextUrl);
+      return;
     } catch {
       setErrorMsg("Unable to verify code right now. Please retry.");
     } finally {
@@ -370,9 +377,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         setMfaRequired(true);
         return;
       }
-      await refreshAuth();
-      router.push(nextUrl);
-      router.refresh();
+      navigatePostAuth(nextUrl);
+      return;
     } catch {
       setErrorMsg("Unable to verify OTP right now. Please retry.");
     } finally {
@@ -395,9 +401,8 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         setErrorMsg(data.error || "Invalid 2FA or recovery code.");
         return;
       }
-      await refreshAuth();
-      router.push(nextUrl);
-      router.refresh();
+      navigatePostAuth(nextUrl);
+      return;
     } catch {
       setErrorMsg("Unable to verify 2FA right now. Please retry.");
     } finally {
@@ -409,13 +414,23 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
     setPwStep("credentials");
     setPwOtpCode("");
     setPwOtpPreview(null);
+    setOtpVerified(false);
     setErrorMsg(null);
     setInfoMsg(null);
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
-      <header className="border-b border-line bg-surface">
+    <div className="nexora-mesh-bg min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="orb-float absolute -top-24 -left-20 h-80 w-80 rounded-full bg-blue-500/20 blur-3xl" />
+        <div className="orb-float absolute -bottom-24 -right-16 h-96 w-96 rounded-full bg-cyan-500/18 blur-3xl" style={{ animationDelay: "-5s" }} />
+        <div className="orb-float absolute top-1/3 left-1/2 -translate-x-1/2 h-72 w-72 rounded-full bg-violet-500/12 blur-3xl" style={{ animationDelay: "-2s" }} />
+      </div>
+
+      <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass-elevated)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/" aria-label="Return to NEXORA home">
             <NexoraLogo size={24} />
@@ -424,7 +439,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
             <ThemeToggle compact />
             <Link
               href={mode === "login" ? "/signup" : "/login"}
-              className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+              className="btn-fill-center rounded-lg liquid-glass px-3 py-1.5 text-xs font-medium text-ink hover:text-[var(--accent-text)] transition-colors"
             >
               {mode === "login" ? "Create account" : "Sign in instead"}
             </Link>
@@ -433,9 +448,9 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-[460px] space-y-5">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">
+        <div className="w-full max-w-[475px] space-y-5">
+          <div className="space-y-1.5 text-center sm:text-left">
+            <h1 className="text-2xl sm:text-[1.7rem] font-semibold tracking-tight text-ink">
               {mfaRequired
                 ? "Two-factor verification"
                 : mode === "signup"
@@ -452,15 +467,15 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
           </div>
 
           {authLoading && !providers && (
-            <div className="rounded-md border border-line bg-subtle px-3.5 py-2.5 text-xs text-ink-secondary">
-              Waking up backend API server... Please wait a few seconds for SSO &amp; OTP providers to load.
+            <div className="rounded-xl liquid-glass px-3.5 py-2.5 text-xs text-ink-secondary">
+              Connecting authentication services...
             </div>
           )}
 
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-md border border-[color-mix(in_srgb,var(--status-danger)_35%,transparent)] bg-[var(--status-danger-soft)] px-3.5 py-2.5 text-xs text-[var(--status-danger)]"
+              className="rounded-xl border border-[color-mix(in_srgb,var(--status-danger)_40%,transparent)] bg-[var(--status-danger-soft)] backdrop-blur-md px-3.5 py-2.5 text-xs font-medium text-[var(--status-danger)]"
             >
               {errorMsg}
             </div>
@@ -469,13 +484,13 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
           {resetSuccessMsg && (
             <div
               role="status"
-              className="rounded-md border border-[color-mix(in_srgb,var(--status-verified)_35%,transparent)] bg-[var(--status-verified-soft)] px-3.5 py-2.5 text-xs text-[var(--status-verified)]"
+              className="rounded-xl border border-[color-mix(in_srgb,var(--status-verified)_40%,transparent)] bg-[var(--status-verified-soft)] backdrop-blur-md px-3.5 py-2.5 text-xs font-medium text-[var(--status-verified)]"
             >
               {resetSuccessMsg}
             </div>
           )}
 
-          <Panel padded className="space-y-5">
+          <Panel padded className="p-6 sm:p-7 liquid-glass-elevated space-y-5">
             {resetStep !== "none" ? (
               resetStep === "request" ? (
                 <form onSubmit={requestPasswordReset} className="space-y-4">
@@ -499,7 +514,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@company.com"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
                   <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
@@ -539,7 +554,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       value={resetNewPassword}
                       onChange={(e) => setResetNewPassword(e.target.value)}
                       placeholder="Choose a strong new password"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
                   <Button type="submit" variant="primary" size="lg" loading={submitting} className="w-full">
@@ -571,7 +586,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                       value={resetNewPassword}
                       onChange={(e) => setResetNewPassword(e.target.value)}
                       placeholder="Choose a strong new password"
-                      className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                     />
                   </div>
                   <OtpCodeStage
@@ -594,17 +609,44 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                     previewCode={resetPreview}
                     infoMsg={infoMsg}
                     hasError={Boolean(errorMsg)}
+                    continueHref={nextUrl}
                     shakeTick={otpShakeTick}
                     stageLabel="Single-Use Password Reset Code"
                   />
                 </div>
               )
             ) : mfaRequired ? (
+              otpVerified ? (
+                <div className="space-y-4 otp-stage-enter">
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--status-verified)]/45 bg-[var(--status-verified-soft)] py-7 px-4 text-center space-y-3 backdrop-blur-xl">
+                    <div className="relative flex h-16 w-16 items-center justify-center">
+                      <span aria-hidden="true" className="verified-ring-pulse absolute inset-0 rounded-full border-2 border-[var(--status-verified)]" />
+                      <span aria-hidden="true" className="verified-ring-pulse-delayed absolute inset-0 rounded-full border border-[var(--status-verified)]/80" />
+                      <div className="flex h-13 w-13 items-center justify-center rounded-full border border-[var(--status-verified)] bg-surface text-[var(--status-verified)] shadow-[var(--shadow-md)]">
+                        <CheckCircle size={30} weight="fill" aria-hidden="true" />
+                      </div>
+                    </div>
+                    <div className="text-sm font-semibold text-[var(--status-verified)]">
+                      2FA Verified &amp; Secured
+                    </div>
+                    <p className="text-xs text-ink-secondary">
+                      Redirecting to your workspace now...
+                    </p>
+                  </div>
+                  <a
+                    href={nextUrl}
+                    className="btn-ripple inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--status-verified)] px-5 text-sm font-semibold text-white"
+                  >
+                    <span>Enter Workspace Now</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </a>
+                </div>
+              ) : (
               <form onSubmit={handleMfaVerify} className="space-y-4 otp-stage-enter">
-                <div className="flex items-center justify-between rounded-lg border border-line bg-subtle px-3.5 py-3">
+                <div className="flex items-center justify-between rounded-xl liquid-glass px-3.5 py-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-canvas text-[var(--accent-text)]">
-                      <ShieldCheck size={17} weight="duotone" aria-hidden="true" />
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-canvas/80 text-[var(--accent-text)]">
+                      <ShieldCheck size={18} weight="duotone" aria-hidden="true" />
                     </div>
                     <div>
                       <div className="text-xs font-semibold text-ink">Authenticator 2FA Gate</div>
@@ -628,7 +670,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                     value={mfaCode}
                     onChange={(e) => setMfaCode(e.target.value)}
                     placeholder="123456 or A1B2-C3D4"
-                    className="h-11 w-full rounded-md border border-line bg-canvas px-3 text-center font-mono text-base tracking-[0.25em] text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                    className="glass-input h-12 w-full rounded-xl px-3 text-center font-mono text-base tracking-[0.25em] text-ink"
                   />
                 </div>
                 <Button
@@ -652,11 +694,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                   Back to sign-in methods
                 </button>
               </form>
+              )
             ) : (
               <>
                 {mode === "login" && (
                   <div
-                    className={`grid gap-1 rounded-md border border-line bg-subtle p-1 ${
+                    className={`grid gap-1 rounded-xl border border-line bg-subtle/75 p-1 backdrop-blur-md ${
                       providers?.oauth.oidc ||
                       providers?.samlConfigured ||
                       (providers?.samlConnections?.length ?? 0) > 0
@@ -687,9 +730,9 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                           setInfoMsg(null);
                           resetPwFlow();
                         }}
-                        className={`rounded py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        className={`rounded-lg py-2 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer ${
                           method === item.id
-                            ? "bg-surface text-ink shadow-[var(--shadow-sm)]"
+                            ? "liquid-glass text-ink shadow-[var(--shadow-sm)]"
                             : "text-ink-muted hover:text-ink"
                         }`}
                       >
@@ -720,7 +763,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                               value={name}
                               onChange={(e) => setName(e.target.value)}
                               placeholder="Enter your full name"
-                              className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                              className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                             />
                           </div>
                         )}
@@ -741,7 +784,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="you@company.com"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                           />
                         </div>
 
@@ -778,12 +821,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Minimum 8 characters"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                           />
                         </div>
 
                         {mode === "signup" && (
-                          <div className="space-y-2 rounded-md border border-line bg-subtle p-3 text-xs text-ink-secondary">
+                          <div className="space-y-2 rounded-xl border border-line bg-subtle/60 backdrop-blur-sm p-3 text-xs text-ink-secondary">
                             <label className="flex items-start gap-2 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -879,16 +922,17 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         editLabel="Edit email / password"
                         submitLabel={
                           mode === "signup"
-                            ? "Verify OTP & Create Account"
-                            : "Verify OTP & Sign In"
+                            ? "Verify & Create Account"
+                            : "Verify & Proceed"
                         }
                         submitting={submitting}
                         previewCode={pwOtpPreview}
                         infoMsg={infoMsg}
                         hasError={Boolean(errorMsg)}
                         verifiedSuccess={otpVerified}
+                        continueHref={nextUrl}
                         shakeTick={otpShakeTick}
-                        stageLabel="6-Digit Email Verification Code"
+                        stageLabel="Verify OTP"
                       />
                     )}
                   </>
@@ -914,7 +958,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="you@company.com"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="glass-input h-11 w-full rounded-xl px-3.5 text-base sm:text-sm text-ink"
                           />
                         </div>
                         <Button
@@ -942,17 +986,19 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                           setOtpSent(false);
                           setOtpCode("");
                           setOtpPreview(null);
+                          setOtpVerified(false);
                           setErrorMsg(null);
                         }}
                         editLabel="Use another email"
-                        submitLabel="Verify OTP & Sign In"
+                        submitLabel="Verify & Proceed"
                         submitting={submitting}
                         previewCode={otpPreview}
                         infoMsg={infoMsg}
                         hasError={Boolean(errorMsg)}
                         verifiedSuccess={otpVerified}
+                        continueHref={nextUrl}
                         shakeTick={otpShakeTick}
-                        stageLabel="6-Digit Sign-In Code"
+                        stageLabel="Verify OTP"
                       />
                     )}
                   </div>
@@ -1089,7 +1135,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
-                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                          className="btn-scale-lift btn-fill-center flex h-10 items-center justify-center gap-2 rounded-xl liquid-glass text-xs font-medium text-ink cursor-pointer"
                         >
                           <GoogleLogo size={15} aria-hidden="true" />
                           <span>
@@ -1110,7 +1156,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
-                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                          className="btn-scale-lift btn-fill-center flex h-10 items-center justify-center gap-2 rounded-xl liquid-glass text-xs font-medium text-ink cursor-pointer"
                         >
                           <GithubLogo size={15} aria-hidden="true" />
                           <span>GitHub</span>
@@ -1127,7 +1173,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             target.searchParams.set("redirect", nextUrl);
                             window.location.assign(target.toString());
                           }}
-                          className="flex h-9 items-center justify-center gap-2 rounded-md border border-line bg-surface text-xs font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
+                          className="btn-scale-lift btn-fill-center flex h-10 items-center justify-center gap-2 rounded-xl liquid-glass text-xs font-medium text-ink cursor-pointer"
                         >
                           <WindowsLogo size={15} aria-hidden="true" />
                           <span>Microsoft</span>

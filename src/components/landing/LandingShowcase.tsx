@@ -13,7 +13,7 @@ import {
 import { DIVISIONS } from "@/lib/divisions";
 import { ASK_SCENARIOS } from "@/lib/nexora-data";
 import { useAuth } from "@/components/auth/AuthContext";
-import { DivisionIcon } from "@/components/ui/DivisionIcon";
+import { DivisionBadge } from "@/components/ui/DivisionIcon";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
 import { FallingLeavesToggle } from "@/components/ui/FallingLeavesToggle";
 import {
@@ -44,22 +44,22 @@ export function LandingShowcase() {
     DIVISIONS.find((d) => d.id === selectedDivisionId) ?? DIVISIONS[0];
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
-      {/* Clean single-row header */}
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur-sm">
+    <div className="nexora-mesh-bg min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
+      {/* Frosted Liquid Glass single-row header */}
+      <header className="sticky top-0 z-30 border-b border-line bg-[var(--glass-elevated)] backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8">
           <Link href="/" aria-label="NEXORA Home" className="shrink-0">
             <NexoraLogo size={26} />
           </Link>
 
-          <nav aria-label="Primary" className="hidden md:flex items-center gap-7 text-sm text-ink-secondary">
-            <a href="#execution-chain" className="hover:text-ink transition-colors">
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-2 text-sm text-ink-secondary">
+            <a href="#execution-chain" className="rounded-lg px-3 py-1.5 hover:bg-hover/70 hover:text-ink transition-colors">
               Execution Chain
             </a>
-            <a href="#divisions" className="hover:text-ink transition-colors">
+            <a href="#divisions" className="rounded-lg px-3 py-1.5 hover:bg-hover/70 hover:text-ink transition-colors">
               13 Divisions
             </a>
-            <Link href="/onboarding" className="hover:text-ink transition-colors">
+            <Link href="/onboarding" className="rounded-lg px-3 py-1.5 hover:bg-hover/70 hover:text-ink transition-colors">
               Workspace Setup
             </Link>
           </nav>
@@ -69,13 +69,13 @@ export function LandingShowcase() {
             <ThemeToggle compact />
             <Link
               href={user ? "/workspace/platform" : "/login"}
-              className="inline-flex h-9 items-center rounded-md border border-line bg-surface px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium text-ink hover:bg-hover transition-colors whitespace-nowrap"
+              className="btn-fill-center inline-flex h-9 items-center rounded-xl liquid-glass px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium text-ink transition-all active:scale-[0.97] whitespace-nowrap"
             >
               {user ? `${user.name.split(" ")[0]} (${user.role})` : "Sign In"}
             </Link>
             <Link
               href="/workspace"
-              className="inline-flex h-9 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors whitespace-nowrap"
+              className="btn-border-spin btn-ripple inline-flex h-9 items-center gap-2 rounded-xl bg-[image:var(--accent-gradient)] px-2.5 sm:px-4 text-xs sm:text-sm font-medium text-white shadow-[0_6px_18px_rgba(37,99,235,0.3)] hover:brightness-110 active:scale-[0.97] transition-all whitespace-nowrap"
             >
               <span>
                 <span className="hidden sm:inline">Open </span>Workspace
@@ -86,10 +86,10 @@ export function LandingShowcase() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Viewport — Thesis + Live Interconnected Execution Workbench */}
+        {/* Hero Viewport — Thesis + Luminous Liquid Glass Interactive Proof Frame */}
         <section
           id="execution-chain"
-          className="architectural-grid border-b border-line py-12 sm:py-16 lg:py-20"
+          className="relative architectural-grid border-b border-line py-12 sm:py-16 lg:py-20"
         >
           <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-start lg:gap-10 lg:px-8">
             <div className="lg:col-span-5 min-w-0 space-y-6">
@@ -106,34 +106,34 @@ export function LandingShowcase() {
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Link
                   href="/workspace"
-                  className="btn-border-spin btn-ripple inline-flex h-11 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-5 text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] active:scale-[0.97] transition-[transform,background-color] duration-150 ease-[var(--ease-out)] select-none touch-manipulation shadow-[var(--shadow-sm)]"
+                  className={buttonClassName("primary", "lg", "btn-border-spin")}
                 >
                   <span>Open Workspace</span>
                   <ArrowRight size={16} aria-hidden="true" />
                 </Link>
                 <Link
                   href="/onboarding"
-                  className="inline-flex h-11 items-center gap-2 rounded-md border border-line bg-surface px-5 text-sm font-medium text-ink hover:bg-hover transition-colors"
+                  className={buttonClassName("secondary", "lg", "btn-scale-lift")}
                 >
                   <SlidersHorizontal size={16} aria-hidden="true" />
                   <span>Configure Workspace</span>
                 </Link>
               </div>
 
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 border-t border-line pt-5 text-xs">
-                <div>
+              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-2 text-xs">
+                <div className="rounded-xl liquid-glass px-3.5 py-3">
                   <dt className="text-ink-muted">Architecture</dt>
                   <dd className="mt-1 font-semibold text-sm text-ink tabular-nums">
                     13 Divisions
                   </dd>
                 </div>
-                <div>
+                <div className="rounded-xl liquid-glass px-3.5 py-3">
                   <dt className="text-ink-muted">Core Engine</dt>
                   <dd className="mt-1 font-semibold text-sm text-ink tabular-nums">
                     5 Live Modules
                   </dd>
                 </div>
-                <div>
+                <div className="rounded-xl liquid-glass px-3.5 py-3">
                   <dt className="text-ink-muted">Command Access</dt>
                   <dd className="mt-1 font-mono text-sm text-ink">
                     Ctrl+K Global
@@ -142,21 +142,21 @@ export function LandingShowcase() {
               </dl>
             </div>
 
-            {/* Interactive Product Proof Frame */}
+            {/* Interactive Liquid Glass Proof Frame */}
             <div className="lg:col-span-7 min-w-0">
-              <div className="rounded-lg border border-line-strong bg-surface shadow-[var(--shadow-md)] overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-3">
-                  <div className="flex items-center gap-2 text-xs font-medium text-ink">
+              <div className="rounded-2xl liquid-glass-elevated overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle px-4 py-3.5 bg-subtle/45">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                     <GitBranch size={15} className="text-[var(--accent-text)]" aria-hidden="true" />
                     <span>Ask NEXORA — Live Cross-Division Trace</span>
                   </div>
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    Demo trace · Local state
+                  <span className="rounded-full border border-line bg-canvas/70 px-2.5 py-0.5 font-mono text-[11px] text-ink-muted">
+                    Interactive trace · Local preview
                   </span>
                 </div>
 
                 {/* Scenario Selector */}
-                <div className="flex flex-wrap gap-1.5 border-b border-line-subtle px-4 py-2.5 bg-surface">
+                <div className="flex flex-wrap gap-1.5 border-b border-line-subtle px-4 py-3">
                   {ASK_SCENARIOS.map((scenario, idx) => {
                     const active = idx === scenarioIndex;
                     return (
@@ -167,10 +167,10 @@ export function LandingShowcase() {
                           setScenarioIndex(idx);
                           setStepIndex(0);
                         }}
-                        className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer ${
                           active
-                            ? "bg-[var(--accent-primary)] text-white"
-                            : "bg-subtle text-ink-secondary hover:bg-hover hover:text-ink"
+                            ? "bg-[image:var(--accent-gradient)] text-white shadow-[0_4px_12px_rgba(37,99,235,0.28)]"
+                            : "liquid-glass text-ink-secondary hover:text-ink"
                         }`}
                       >
                         {scenario.label}
@@ -180,7 +180,7 @@ export function LandingShowcase() {
                 </div>
 
                 {/* Prompt Bar */}
-                <div className="border-b border-line-subtle px-4 py-3 bg-canvas/60">
+                <div className="border-b border-line-subtle px-4 py-3 bg-canvas/45">
                   <div className="flex items-start justify-between gap-3">
                     <p className="text-sm font-medium text-ink">
                       &ldquo;{activeScenario.prompt}&rdquo;
@@ -195,7 +195,7 @@ export function LandingShowcase() {
 
                 {/* Interactive Spine Steps */}
                 <div className="grid sm:grid-cols-12">
-                  <div className="sm:col-span-5 min-w-0 border-b sm:border-b-0 sm:border-r border-line-subtle p-3 space-y-1.5">
+                  <div className="sm:col-span-5 min-w-0 border-b sm:border-b-0 sm:border-r border-line-subtle p-3 space-y-2">
                     {activeScenario.steps.map((step, idx) => {
                       const active = idx === stepIndex;
                       return (
@@ -203,22 +203,14 @@ export function LandingShowcase() {
                           key={step.id}
                           type="button"
                           onClick={() => setStepIndex(idx)}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors cursor-pointer ${
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${
                             active
-                              ? "border-[var(--accent-primary)] bg-brand-soft"
-                              : "border-transparent hover:bg-hover"
+                              ? "border-[var(--accent-primary)]/60 bg-brand-soft shadow-[var(--shadow-sm)]"
+                              : "border-transparent hover:bg-hover/65"
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <DivisionIcon
-                              id={step.divisionId}
-                              size={16}
-                              className={
-                                active
-                                  ? "text-[var(--accent-text)] shrink-0"
-                                  : "text-ink-muted shrink-0"
-                              }
-                            />
+                            <DivisionBadge id={step.divisionId} size={15} boxSize="sm" />
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold text-ink">
                                 {step.divisionLabel}
@@ -274,7 +266,7 @@ export function LandingShowcase() {
                         {activeStep.summary}
                       </p>
 
-                      <div className="rounded-md border border-line bg-subtle p-3 font-mono text-xs text-ink leading-relaxed break-words">
+                      <div className="rounded-xl border border-line bg-canvas/70 backdrop-blur-sm p-3 font-mono text-xs text-ink leading-relaxed break-words">
                         {activeStep.artifactDetail}
                       </div>
 
@@ -282,7 +274,7 @@ export function LandingShowcase() {
                         {activeStep.citations.map((cit) => (
                           <span
                             key={cit}
-                            className="max-w-full break-all rounded border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+                            className="max-w-full break-all rounded-full border border-line bg-canvas/75 px-2.5 py-0.5 font-mono text-[11px] text-ink-secondary"
                           >
                             {cit}
                           </span>
@@ -309,7 +301,7 @@ export function LandingShowcase() {
           </div>
         </section>
 
-        {/* Interactive 13-Division Architecture Index */}
+        {/* Interactive 13-Division Chromatic Index */}
         <section id="divisions" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-line">
             <div className="max-w-2xl">
@@ -322,7 +314,7 @@ export function LandingShowcase() {
               </p>
             </div>
 
-            <div className="inline-flex rounded-md border border-line bg-surface p-1">
+            <div className="inline-flex rounded-xl border border-line bg-subtle/75 p-1 backdrop-blur-md">
               {(
                 [
                   { id: "all", label: "All 13" },
@@ -336,9 +328,9 @@ export function LandingShowcase() {
                   onClick={() => {
                     setDivisionFilter(filter.id);
                   }}
-                  className={`rounded px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all duration-150 ease-[var(--ease-out)] active:scale-[0.97] cursor-pointer ${
                     divisionFilter === filter.id
-                      ? "bg-[var(--accent-primary)] text-white"
+                      ? "bg-[image:var(--accent-gradient)] text-white shadow-[var(--shadow-sm)]"
                       : "text-ink-secondary hover:text-ink"
                   }`}
                 >
@@ -349,8 +341,8 @@ export function LandingShowcase() {
           </div>
 
           <div className="mt-8 grid gap-6 lg:grid-cols-12">
-            {/* Left List */}
-            <div className="lg:col-span-6 min-w-0 divide-y divide-line-subtle rounded-lg border border-line bg-surface overflow-hidden">
+            {/* Left Chromatic List */}
+            <div className="lg:col-span-6 min-w-0 divide-y divide-line-subtle rounded-2xl liquid-glass overflow-hidden">
               {visibleDivisions.map((div) => {
                 const selected = div.id === selectedDivision.id;
                 return (
@@ -358,20 +350,12 @@ export function LandingShowcase() {
                     key={div.id}
                     type="button"
                     onClick={() => setSelectedDivisionId(div.id)}
-                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
-                      selected ? "bg-brand-soft" : "hover:bg-hover"
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-all duration-150 cursor-pointer ${
+                      selected ? "bg-brand-soft" : "hover:bg-hover/60"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <DivisionIcon
-                        id={div.id}
-                        size={18}
-                        className={
-                          selected
-                            ? "text-[var(--accent-text)] shrink-0"
-                            : "text-ink-secondary shrink-0"
-                        }
-                      />
+                      <DivisionBadge id={div.id} size={17} boxSize="sm" />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-ink">
                           {div.name}
@@ -392,14 +376,12 @@ export function LandingShowcase() {
               })}
             </div>
 
-            {/* Right Inspector Panel */}
+            {/* Right Liquid Glass Inspector Panel */}
             <div className="lg:col-span-6 min-w-0">
-              <div className="sticky top-24 rounded-lg border border-line bg-surface p-6 space-y-5">
+              <div className="sticky top-24 rounded-2xl liquid-glass-elevated p-6 space-y-5">
                 <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line bg-subtle text-[var(--accent-text)]">
-                      <DivisionIcon id={selectedDivision.id} size={22} />
-                    </span>
+                  <div className="flex items-center gap-3.5">
+                    <DivisionBadge id={selectedDivision.id} size={22} boxSize="lg" />
                     <div>
                       <h3 className="text-lg font-semibold text-ink">
                         {selectedDivision.name}
@@ -426,7 +408,7 @@ export function LandingShowcase() {
                   {selectedDivision.summary}
                 </p>
 
-                <div className="rounded-md border border-line bg-subtle p-4">
+                <div className="rounded-xl border border-line bg-canvas/65 backdrop-blur-sm p-4">
                   <div className="text-xs font-semibold text-ink">
                     Typical Operator Workflow
                   </div>
@@ -443,7 +425,7 @@ export function LandingShowcase() {
                     {selectedDivision.capabilities.map((cap) => (
                       <span
                         key={cap}
-                        className="rounded border border-line bg-canvas px-2.5 py-1 text-xs text-ink-secondary"
+                        className="rounded-full border border-line bg-canvas/75 px-3 py-1 text-xs text-ink-secondary backdrop-blur-sm"
                       >
                         {cap}
                       </span>
@@ -454,7 +436,7 @@ export function LandingShowcase() {
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-subtle pt-4">
                   <Link
                     href={selectedDivision.href}
-                    className="inline-flex h-10 items-center gap-2 rounded-md bg-[var(--accent-primary)] px-4 text-sm font-medium text-[var(--accent-primary-fg)] hover:bg-[var(--accent-primary-hover)] transition-colors"
+                    className={buttonClassName("primary", "md", "btn-scale-lift")}
                   >
                     <Play size={14} weight="fill" aria-hidden="true" />
                     <span>Launch {selectedDivision.shortName}</span>
@@ -471,8 +453,8 @@ export function LandingShowcase() {
           </div>
         </section>
 
-        {/* Closing Action Band */}
-        <section className="border-t border-line bg-rail py-12">
+        {/* Closing Liquid Glass Action Band */}
+        <section className="border-t border-line bg-subtle/50 backdrop-blur-md py-12">
           <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
             <div className="max-w-2xl">
               <h2 className="text-xl sm:text-2xl font-semibold text-ink">
@@ -486,13 +468,13 @@ export function LandingShowcase() {
             <div className="flex flex-wrap gap-3 shrink-0">
               <Link
                 href="/onboarding"
-                className={buttonClassName("secondary", "lg")}
+                className={buttonClassName("secondary", "lg", "btn-scale-lift")}
               >
                 Configure Workspace
               </Link>
               <Link
                 href="/workspace"
-                className={buttonClassName("primary", "lg")}
+                className={buttonClassName("primary", "lg", "btn-border-spin")}
               >
                 <span>Open Workspace</span>
                 <ArrowRight size={16} aria-hidden="true" />
@@ -502,7 +484,7 @@ export function LandingShowcase() {
         </section>
       </main>
 
-      <footer className="border-t border-line bg-surface py-6">
+      <footer className="border-t border-line bg-[var(--glass-elevated)] backdrop-blur-xl py-6">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <NexoraLogo size={20} />

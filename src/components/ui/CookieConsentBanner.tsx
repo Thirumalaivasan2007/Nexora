@@ -54,7 +54,7 @@ export function CookieConsentBanner() {
       {consent === "unset" && (
         <aside
           aria-label="Cookie and privacy consent notice"
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-lg border border-line-strong bg-surface/95 backdrop-blur-md p-4 shadow-[var(--shadow-lg)]"
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl liquid-glass-elevated p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-ink">
