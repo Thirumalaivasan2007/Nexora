@@ -11,6 +11,7 @@ import {
   Plus,
   UploadSimple,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { ContextDocument } from "@/lib/nexora-data";
 import {
@@ -628,12 +629,14 @@ export function ContextWorkspace() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`relative overflow-hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                    className={`relative overflow-hidden flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                       uploadStage.status === "complete"
-                        ? "border-[var(--status-verified)] bg-canvas text-[var(--status-verified)]"
+                        ? "border-[var(--status-verified)] bg-canvas text-[var(--status-verified)] shadow-[var(--shadow-sm)]"
                         : uploadStage.status === "error"
                         ? "border-[var(--status-danger)] bg-canvas text-[var(--status-danger)]"
-                        : "border-line bg-surface text-[var(--accent-text)]"
+                        : uploadStage.status === "uploading"
+                        ? "ring-dashed-orbit border-[var(--accent-primary)] bg-surface/90 backdrop-blur-sm text-[var(--accent-text)]"
+                        : "border-line bg-surface/85 backdrop-blur-sm text-[var(--accent-text)]"
                     }`}
                   >
                     {uploadStage.status !== "idle" && (
@@ -642,14 +645,14 @@ export function ContextWorkspace() {
                         style={{ transform: `scaleY(${uploadStage.progress / 100})` }}
                         className={`pointer-events-none absolute inset-0 origin-bottom transition-transform duration-300 ease-[var(--ease-out)] ${
                           uploadStage.status === "complete"
-                            ? "bg-[var(--status-verified)]/20"
+                            ? "bg-[var(--status-verified)]/25"
                             : uploadStage.status === "error"
-                            ? "bg-[var(--status-danger)]/20"
-                            : "bg-[var(--accent-primary)]/20"
+                            ? "bg-[var(--status-danger)]/25"
+                            : "bg-[var(--accent-primary)]/25"
                         }`}
                       />
                     )}
-                    <span className="relative z-10">
+                    <span className={`relative z-10 ${uploadStage.status === "uploading" ? "file-pill-travel" : ""}`}>
                       {uploadStage.status === "complete" ? (
                         <CheckCircle size={20} weight="fill" aria-hidden="true" />
                       ) : uploadStage.status === "error" ? (
@@ -658,7 +661,6 @@ export function ContextWorkspace() {
                         <CloudArrowUp
                           size={20}
                           weight="duotone"
-                          className={uploadStage.status === "uploading" ? "animate-bounce" : ""}
                           aria-hidden="true"
                         />
                       )}
@@ -810,10 +812,23 @@ export function ContextWorkspace() {
                       type="text"
                       value={docSearch}
                       onChange={(e) => setDocSearch(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && docSearch) setDocSearch("");
+                      }}
                       placeholder="Search files..."
                       aria-label="Search indexed corpus"
-                      className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-2.5 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                      className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-7 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                     />
+                    {docSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setDocSearch("")}
+                        aria-label="Clear corpus search"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink cursor-pointer"
+                      >
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                   <select
                     aria-label="Filter by artifact kind"

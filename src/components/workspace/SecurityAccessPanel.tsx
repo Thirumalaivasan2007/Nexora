@@ -77,6 +77,8 @@ export function SecurityAccessPanel() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [mfaMessage, setMfaMessage] = useState<string | null>(null);
   const [mfaError, setMfaError] = useState<string | null>(null);
+  const [adminMfaEnforced, setAdminMfaEnforced] = useState(false);
+  const [policySaving, setPolicySaving] = useState(false);
 
   // Team RBAC + 2-step Invite State (Admin)
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -130,8 +132,9 @@ export function SecurityAccessPanel() {
     Promise.all([
       fetch("/api/auth/team", { cache: "no-store" }),
       fetch("/api/auth/saml/connections", { cache: "no-store" }),
+      fetch("/api/auth/mfa/policy", { cache: "no-store" }),
     ])
-      .then(async ([teamRes, samlRes]) => {
+      .then(async ([teamRes, samlRes, policyRes]) => {
         if (!active) return;
         if (teamRes.ok) {
           const teamData = (await teamRes.json()) as { members?: TeamMember[] };
@@ -146,6 +149,10 @@ export function SecurityAccessPanel() {
           if (active && Array.isArray(samlData.connections)) {
             setSamlList(samlData.connections);
           }
+        }
+        if (policyRes.ok) {
+          const policyData = (await policyRes.json()) as { requireAdminMfa?: boolean };
+          if (active) setAdminMfaEnforced(Boolean(policyData.requireAdminMfa));
         }
       })
       .catch(() => {});
@@ -197,6 +204,36 @@ export function SecurityAccessPanel() {
     setMfaCode("");
     setMfaMessage("2FA Authenticator enabled. Save your 8 backup recovery codes safely.");
     await refreshAuth();
+  };
+
+  const toggleAdminMfaPolicy = async () => {
+    setPolicySaving(true);
+    setMfaError(null);
+    setMfaMessage(null);
+    try {
+      const next = !adminMfaEnforced;
+      const res = await fetch("/api/auth/mfa/policy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requireAdminMfa: next }),
+      });
+      const data = await safeParseJson<{ requireAdminMfa?: boolean; error?: string }>(res);
+      if (!res.ok) {
+        setMfaError(data.error || "Unable to update Admin 2FA policy.");
+        return;
+      }
+      setAdminMfaEnforced(Boolean(data.requireAdminMfa));
+      setMfaMessage(
+        data.requireAdminMfa
+          ? "Workspace policy updated: Authenticator 2FA is strictly required for Admin actions."
+          : "Workspace Admin 2FA enforcement policy turned off."
+      );
+      await refreshAuth();
+    } catch {
+      setMfaError("Failed to update Admin 2FA policy.");
+    } finally {
+      setPolicySaving(false);
+    }
   };
 
   const handleDisableMfa = async (e: React.FormEvent) => {
@@ -401,6 +438,26 @@ export function SecurityAccessPanel() {
           }
         />
         <div className="p-5 space-y-4 text-xs">
+          {isAdmin && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3.5 py-2.5">
+              <div>
+                <div className="font-semibold text-ink">Enforce 2FA for All Workspace Admins</div>
+                <div className="text-[11px] text-ink-muted">
+                  Blocks Admin invites and role modifications unless the Admin has TOTP 2FA enabled.
+                </div>
+              </div>
+              <Button
+                variant={adminMfaEnforced ? "primary" : "secondary"}
+                size="sm"
+                loading={policySaving}
+                onClick={toggleAdminMfaPolicy}
+              >
+                <ShieldCheck size={13} aria-hidden="true" />
+                <span>{adminMfaEnforced ? "Enforced (On)" : "Enforce Admin 2FA"}</span>
+              </Button>
+            </div>
+          )}
+
           {isAdmin && !user?.mfaEnabled && (
             <div className="rounded-md border border-[color-mix(in_srgb,var(--status-warning)_35%,transparent)] bg-[var(--status-warning-soft)] px-3.5 py-2.5 text-xs text-ink">
               <strong className="text-[var(--status-warning)]">Admin 2FA Protection Recommended:</strong>{" "}

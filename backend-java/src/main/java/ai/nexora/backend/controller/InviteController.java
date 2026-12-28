@@ -13,6 +13,7 @@ import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthRateLimitService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
+import ai.nexora.backend.service.MfaPolicyService;
 import ai.nexora.backend.service.OtpStoreService;
 import ai.nexora.backend.service.WorkspaceService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
@@ -49,6 +50,7 @@ public class InviteController {
     private final InvitationRepository inviteRepo;
     private final NexoraProperties properties;
     private final AuthRateLimitService rateLimit;
+    private final MfaPolicyService mfaPolicy;
 
     public InviteController(
             AuthSessionService sessionService,
@@ -61,7 +63,8 @@ public class InviteController {
             WorkspaceService workspaceService,
             InvitationRepository inviteRepo,
             NexoraProperties properties,
-            AuthRateLimitService rateLimit) {
+            AuthRateLimitService rateLimit,
+            MfaPolicyService mfaPolicy) {
         this.sessionService = sessionService;
         this.crypto = crypto;
         this.otpStore = otpStore;
@@ -73,6 +76,7 @@ public class InviteController {
         this.inviteRepo = inviteRepo;
         this.properties = properties;
         this.rateLimit = rateLimit;
+        this.mfaPolicy = mfaPolicy;
     }
 
     @GetMapping
@@ -101,6 +105,7 @@ public class InviteController {
     @Transactional
     public Map<String, Object> sendInvite(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
+        mfaPolicy.assertAdminPolicySatisfied(session);
         String step = str(body.get("step"));
         String name = str(body.get("name"));
         String inviteeEmail = str(body.get("email")).toLowerCase();

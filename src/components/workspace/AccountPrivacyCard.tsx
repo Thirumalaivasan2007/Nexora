@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DownloadSimple, EnvelopeSimple, Trash, Warning } from "@phosphor-icons/react";
+import { CreditCard, DownloadSimple, EnvelopeSimple, Trash, Warning } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { Button, Panel, PanelHeader, StatusBadge } from "@/components/ui/Primitives";
 
@@ -38,12 +39,49 @@ export function AccountPrivacyCard() {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  // Withdrawable Marketing Consent (GDPR Art. 7)
+  const [marketingConsent, setMarketingConsent] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+
   // Self-Service Account Deletion
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch("/api/auth/account/consent", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { marketingConsent?: boolean } | null) => {
+        if (active && data && typeof data.marketingConsent === "boolean") {
+          setMarketingConsent(data.marketingConsent);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const toggleMarketingConsent = async () => {
+    setConsentSaving(true);
+    try {
+      const res = await fetch("/api/auth/account/consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marketingConsent: !marketingConsent }),
+      });
+      const data = await safeParseJson<{ marketingConsent?: boolean; error?: string }>(res);
+      if (res.ok && typeof data.marketingConsent === "boolean") {
+        setMarketingConsent(data.marketingConsent);
+      }
+    } finally {
+      setConsentSaving(false);
+    }
+  };
 
   if (!user) return null;
 
@@ -282,7 +320,36 @@ export function AccountPrivacyCard() {
           )}
         </div>
 
-        {/* GDPR Export & Account Deletion */}
+        {/* GDPR Export, Marketing Consent, Subscription Plan & Account Deletion */}
+        <div className="border-t border-line-subtle pt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-ink">Marketing &amp; Release Updates Consent</div>
+            <p className="text-ink-muted mt-0.5">
+              Grant or withdraw optional email update consent anytime (GDPR Art. 7). Strictly necessary security OTP emails always remain active.
+            </p>
+          </div>
+          <Button variant={marketingConsent ? "primary" : "secondary"} size="md" loading={consentSaving} onClick={toggleMarketingConsent}>
+            {marketingConsent ? "Opted In (Click to Withdraw)" : "Withdrawn (Click to Opt In)"}
+          </Button>
+        </div>
+
+        <div className="border-t border-line-subtle pt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-ink flex items-center gap-1.5">
+              <CreditCard size={14} aria-hidden="true" />
+              <span>Workspace Subscription &amp; Billing</span>
+            </div>
+            <p className="text-ink-muted mt-0.5">
+              Current Tier: <strong className="text-ink">Starter Evaluation ($0 / month)</strong> — zero card stored or automatic renewals. Review{" "}
+              <Link href="/refund-policy" className="text-ink font-medium underline underline-offset-2 hover:text-[var(--accent-text)]">
+                Refund &amp; Cancellation Policy
+              </Link>
+              .
+            </p>
+          </div>
+          <StatusBadge tone="verified" label="Evaluation Free" />
+        </div>
+
         <div className="border-t border-line-subtle pt-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-semibold text-ink">Personal Data Portability (GDPR)</div>

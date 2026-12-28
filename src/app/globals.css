@@ -343,6 +343,85 @@ html[data-theme="dark"] {
   transition: 0s;
 }
 
+.btn-fill-center {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-fill-center::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--accent-soft);
+  transform: scale(0.2);
+  opacity: 0;
+  transition: transform 240ms var(--ease-out), opacity 200ms var(--ease-out);
+}
+
+.btn-neon-glow {
+  transition: transform 160ms var(--ease-out), box-shadow 220ms var(--ease-out);
+}
+
+.btn-scale-lift {
+  transition: transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-fill-center:hover::before {
+    transform: scale(1);
+    opacity: 1;
+  }
+  .btn-neon-glow:hover {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-info) 38%, transparent), 0 0 18px color-mix(in srgb, var(--status-info) 28%, transparent);
+  }
+  .btn-scale-lift:hover {
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+@keyframes dashed-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ring-dashed-orbit {
+  border-style: dashed;
+  animation: dashed-orbit-spin 8s linear infinite;
+}
+
+@keyframes verified-ring-expand {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+.verified-ring-pulse {
+  animation: verified-ring-expand 750ms var(--ease-out) both;
+}
+
+@keyframes file-pill-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.file-pill-travel {
+  animation: file-pill-float 900ms var(--ease-in-out) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

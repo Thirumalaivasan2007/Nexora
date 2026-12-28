@@ -4,6 +4,7 @@ import ai.nexora.backend.config.NexoraProperties;
 import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.domain.WorkspaceEntity;
 import ai.nexora.backend.domain.WorkspaceMemberEntity;
+import ai.nexora.backend.repository.AuditLogRepository;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.repository.WorkspaceRepository;
@@ -41,6 +42,7 @@ public class AuthController {
     private final UserRepository userRepo;
     private final WorkspaceRepository workspaceRepo;
     private final WorkspaceMemberRepository memberRepo;
+    private final AuditLogRepository auditRepo;
     private final WorkspaceService workspaceService;
     private final AuthCryptoService crypto;
     private final OtpStoreService otpStore;
@@ -53,6 +55,7 @@ public class AuthController {
             UserRepository userRepo,
             WorkspaceRepository workspaceRepo,
             WorkspaceMemberRepository memberRepo,
+            AuditLogRepository auditRepo,
             WorkspaceService workspaceService,
             AuthCryptoService crypto,
             OtpStoreService otpStore,
@@ -63,6 +66,7 @@ public class AuthController {
         this.userRepo = userRepo;
         this.workspaceRepo = workspaceRepo;
         this.memberRepo = memberRepo;
+        this.auditRepo = auditRepo;
         this.workspaceService = workspaceService;
         this.crypto = crypto;
         this.otpStore = otpStore;
@@ -152,6 +156,9 @@ public class AuthController {
                         "marketingConsent", marketingConsent,
                         "consentRecordedAt", OffsetDateTime.now().toString()
                 ));
+        sessionService.recordAuthAudit(ws.getId(), "Privacy Consent",
+                marketingConsent ? "Opted in to product & security updates" : "Declined optional marketing updates at signup",
+                created.getEmail(), Map.of("marketingConsent", marketingConsent, "updatedAt", OffsetDateTime.now().toString()));
 
         return sessionService.issueFullSession(created, "password", true, response, null);
     }
@@ -411,6 +418,37 @@ public class AuthController {
                 user, session.workspaceId(), session.provider(), session.mfaVerified(), response,
                 Map.of("emailUpdated", true)
         );
+    }
+
+    @GetMapping("/account/consent")
+    public Map<String, Object> getMarketingConsent(HttpServletRequest request) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        var latest = auditRepo.findTopByActorIgnoreCaseAndDivisionOrderByCreatedAtDesc(session.email(), "Privacy Consent");
+        boolean marketingConsent = latest.isPresent()
+                && latest.get().getMetadata() != null
+                && Boolean.TRUE.equals(latest.get().getMetadata().get("marketingConsent"));
+        return Map.of(
+                "ok", true,
+                "email", session.email(),
+                "marketingConsent", marketingConsent,
+                "updatedAt", latest.map(l -> l.getCreatedAt().toString()).orElse("")
+        );
+    }
+
+    @PostMapping("/account/consent")
+    public Map<String, Object> updateMarketingConsent(
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        boolean marketingConsent = body != null && Boolean.TRUE.equals(body.get("marketingConsent"));
+        sessionService.recordAuthAudit(
+                session.workspaceId(),
+                "Privacy Consent",
+                marketingConsent ? "Opted in to product & security updates" : "Withdrew optional marketing consent",
+                session.email(),
+                Map.of("marketingConsent", marketingConsent, "updatedAt", OffsetDateTime.now().toString())
+        );
+        return Map.of("ok", true, "marketingConsent", marketingConsent);
     }
 
     @GetMapping("/account/export")

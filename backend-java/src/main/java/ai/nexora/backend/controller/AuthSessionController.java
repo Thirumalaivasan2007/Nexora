@@ -12,6 +12,7 @@ import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
 import ai.nexora.backend.service.EmailService;
+import ai.nexora.backend.service.MfaPolicyService;
 import ai.nexora.backend.service.OAuthProviderService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +40,7 @@ public class AuthSessionController {
     private final UserRepository userRepo;
     private final OAuthProviderService oauthService;
     private final EmailService emailService;
+    private final MfaPolicyService mfaPolicy;
 
     public AuthSessionController(
             AuthSessionService sessionService,
@@ -47,7 +49,8 @@ public class AuthSessionController {
             WorkspaceMemberRepository memberRepo,
             UserRepository userRepo,
             OAuthProviderService oauthService,
-            EmailService emailService) {
+            EmailService emailService,
+            MfaPolicyService mfaPolicy) {
         this.sessionService = sessionService;
         this.sessionRepo = sessionRepo;
         this.samlRepo = samlRepo;
@@ -55,6 +58,7 @@ public class AuthSessionController {
         this.userRepo = userRepo;
         this.oauthService = oauthService;
         this.emailService = emailService;
+        this.mfaPolicy = mfaPolicy;
     }
 
     @GetMapping("/session")
@@ -104,6 +108,7 @@ public class AuthSessionController {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("authenticated", session != null);
         resp.put("user", session);
+        resp.put("adminMfaRequired", session != null && mfaPolicy.isAdminMfaEnforced(session.workspaceId()));
         resp.put("workspaces", session != null ? sessionService.listWorkspacesForUser(session.userId()) : List.of());
         resp.put("pendingMfa", pendingMfa != null ? Map.of("email", pendingMfa.email()) : null);
         resp.put("providers", providers);

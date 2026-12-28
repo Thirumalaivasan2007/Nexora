@@ -101,6 +101,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
   // MFA challenge state
   const [mfaCode, setMfaCode] = useState("");
   const [otpShakeTick, setOtpShakeTick] = useState(0);
+  const [otpVerified, setOtpVerified] = useState(false);
 
   // SAML domain lookup
   const [ssoDomain, setSsoDomain] = useState("");
@@ -298,7 +299,9 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
         return;
       }
 
+      setOtpVerified(true);
       await refreshAuth();
+      await new Promise((r) => setTimeout(r, 380));
       router.push(nextUrl);
       router.refresh();
     } catch {
@@ -883,6 +886,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         previewCode={pwOtpPreview}
                         infoMsg={infoMsg}
                         hasError={Boolean(errorMsg)}
+                        verifiedSuccess={otpVerified}
                         shakeTick={otpShakeTick}
                         stageLabel="6-Digit Email Verification Code"
                       />
@@ -905,10 +909,12 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                             id="otp-email"
                             type="email"
                             required
+                            spellCheck={false}
+                            autoComplete="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="you@company.com"
-                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                            className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-base sm:text-sm text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                           />
                         </div>
                         <Button
@@ -944,6 +950,7 @@ export function AuthPortal({ initialMode = "login" }: { initialMode?: "login" | 
                         previewCode={otpPreview}
                         infoMsg={infoMsg}
                         hasError={Boolean(errorMsg)}
+                        verifiedSuccess={otpVerified}
                         shakeTick={otpShakeTick}
                         stageLabel="6-Digit Sign-In Code"
                       />

@@ -10,6 +10,7 @@ import ai.nexora.backend.repository.InvitationRepository;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.repository.WorkspaceMemberRepository;
 import ai.nexora.backend.service.AuthSessionService;
+import ai.nexora.backend.service.MfaPolicyService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
@@ -34,6 +35,7 @@ public class TeamController {
     private final InvitationRepository inviteRepo;
     private final AuditLogRepository auditRepo;
     private final NexoraProperties properties;
+    private final MfaPolicyService mfaPolicy;
 
     public TeamController(
             AuthSessionService sessionService,
@@ -41,13 +43,15 @@ public class TeamController {
             WorkspaceMemberRepository memberRepo,
             InvitationRepository inviteRepo,
             AuditLogRepository auditRepo,
-            NexoraProperties properties) {
+            NexoraProperties properties,
+            MfaPolicyService mfaPolicy) {
         this.sessionService = sessionService;
         this.userRepo = userRepo;
         this.memberRepo = memberRepo;
         this.inviteRepo = inviteRepo;
         this.auditRepo = auditRepo;
         this.properties = properties;
+        this.mfaPolicy = mfaPolicy;
     }
 
     @GetMapping
@@ -128,6 +132,7 @@ public class TeamController {
     @PatchMapping
     public Map<String, Object> updateRole(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
+        mfaPolicy.assertAdminPolicySatisfied(session);
         String userIdStr = body.get("userId") instanceof String s ? s.trim() : "";
         String role = body.get("role") instanceof String s ? s.trim() : "";
 

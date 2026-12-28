@@ -15,6 +15,7 @@ import { ASK_SCENARIOS } from "@/lib/nexora-data";
 import { useAuth } from "@/components/auth/AuthContext";
 import { DivisionIcon } from "@/components/ui/DivisionIcon";
 import { NexoraLogo } from "@/components/ui/NexoraLogo";
+import { FallingLeavesToggle } from "@/components/ui/FallingLeavesToggle";
 import {
   buttonClassName,
   StatusBadge,
@@ -64,6 +65,7 @@ export function LandingShowcase() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <FallingLeavesToggle />
             <ThemeToggle compact />
             <Link
               href={user ? "/workspace/platform" : "/login"}

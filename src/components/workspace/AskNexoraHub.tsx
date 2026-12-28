@@ -13,6 +13,7 @@ import {
   Play,
   SlidersHorizontal,
   Warning,
+  X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { DIVISIONS } from "@/lib/divisions";
@@ -936,10 +937,23 @@ export function AskNexoraHub() {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && searchTerm) setSearchTerm("");
+                  }}
                   placeholder="Filter real records..."
                   aria-label="Filter workspace signals"
-                  className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-2.5 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="h-8 w-44 rounded-md border border-line bg-canvas pl-8 pr-7 text-xs text-ink focus:border-[var(--accent-primary)] focus:outline-none"
                 />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm("")}
+                    aria-label="Clear workspace signals filter"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
               </div>
               <select
                 aria-label="Filter by status"

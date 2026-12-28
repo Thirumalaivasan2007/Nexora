@@ -4,6 +4,7 @@ import ai.nexora.backend.domain.UserEntity;
 import ai.nexora.backend.repository.UserRepository;
 import ai.nexora.backend.service.AuthCryptoService;
 import ai.nexora.backend.service.AuthSessionService;
+import ai.nexora.backend.service.MfaPolicyService;
 import ai.nexora.backend.service.OtpStoreService;
 import ai.nexora.backend.web.GlobalExceptionHandler.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,16 +27,40 @@ public class MfaController {
     private final AuthCryptoService crypto;
     private final OtpStoreService otpStore;
     private final UserRepository userRepo;
+    private final MfaPolicyService mfaPolicy;
 
     public MfaController(
             AuthSessionService sessionService,
             AuthCryptoService crypto,
             OtpStoreService otpStore,
-            UserRepository userRepo) {
+            UserRepository userRepo,
+            MfaPolicyService mfaPolicy) {
         this.sessionService = sessionService;
         this.crypto = crypto;
         this.otpStore = otpStore;
         this.userRepo = userRepo;
+        this.mfaPolicy = mfaPolicy;
+    }
+
+    @GetMapping("/policy")
+    public Map<String, Object> getPolicy(HttpServletRequest request) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request);
+        boolean enforced = mfaPolicy.isAdminMfaEnforced(session.workspaceId());
+        return Map.of(
+                "ok", true,
+                "requireAdminMfa", enforced,
+                "callerMfaEnabled", session.mfaEnabled()
+        );
+    }
+
+    @PostMapping("/policy")
+    public Map<String, Object> updatePolicy(
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        AuthSessionService.ActiveSession session = sessionService.requireSession(request, "admin");
+        boolean requireAdminMfa = body != null && Boolean.TRUE.equals(body.get("requireAdminMfa"));
+        boolean saved = mfaPolicy.setAdminMfaEnforced(session, requireAdminMfa);
+        return Map.of("ok", true, "requireAdminMfa", saved);
     }
 
     @GetMapping

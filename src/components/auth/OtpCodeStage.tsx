@@ -23,6 +23,7 @@ interface OtpCodeStageProps {
   previewCode: string | null;
   infoMsg: string | null;
   hasError?: boolean;
+  verifiedSuccess?: boolean;
   shakeTick?: number;
   stageLabel?: string;
 }
@@ -40,6 +41,7 @@ export function OtpCodeStage({
   previewCode,
   infoMsg,
   hasError = false,
+  verifiedSuccess = false,
   shakeTick = 0,
   stageLabel = "6-Digit Verification Code",
 }: OtpCodeStageProps) {
@@ -172,7 +174,7 @@ export function OtpCodeStage({
   return (
     <form onSubmit={onSubmit} className="space-y-4 otp-stage-enter">
       {/* Architectural Glassmorphic Telemetry Header */}
-      <div className="rounded-lg border border-line-strong bg-surface/85 backdrop-blur-md p-3.5 space-y-3 shadow-[var(--shadow-md)]">
+      <div className="relative overflow-hidden rounded-lg border border-line-strong bg-surface/85 backdrop-blur-md p-3.5 space-y-3 shadow-[var(--shadow-md)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-canvas text-[var(--accent-text)]">
@@ -409,17 +411,41 @@ export function OtpCodeStage({
         </div>
       </div>
 
-      <Button
-        type="submit"
-        variant="primary"
-        size="lg"
-        loading={submitting}
-        disabled={value.length !== 6}
-        className="w-full"
-      >
-        <LockKey size={15} aria-hidden="true" />
-        <span>{submitLabel}</span>
-      </Button>
+      {verifiedSuccess ? (
+        <div className="flex flex-col items-center justify-center rounded-lg border border-[var(--status-verified)]/45 bg-[var(--status-verified-soft)] py-7 px-4 text-center space-y-3 otp-stage-enter">
+          <div className="relative flex h-14 w-14 items-center justify-center">
+            <span
+              aria-hidden="true"
+              className="verified-ring-pulse absolute inset-0 rounded-full border-2 border-[var(--status-verified)]"
+            />
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--status-verified)] bg-canvas text-[var(--status-verified)] shadow-[var(--shadow-md)]">
+              <CheckCircle size={28} weight="fill" aria-hidden="true" />
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-[var(--status-verified)]">
+              Verified &amp; Secured
+            </div>
+            <p className="text-xs text-ink-secondary mt-0.5">
+              Identity confirmed cleanly. Launching workspace...
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={submitting}
+            disabled={value.length !== 6}
+            className="w-full btn-ripple"
+          >
+            <LockKey size={15} aria-hidden="true" />
+            <span>{submitting ? "Verifying Code…" : submitLabel}</span>
+          </Button>
+        </>
+      )}
 
       <div className="flex items-center justify-between text-xs pt-0.5">
         <button
